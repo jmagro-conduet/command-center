@@ -14,8 +14,8 @@ import './funnel.css'
 // everyone who can open this page, so access to the page is access to the values.
 
 const PERIODS: { p: Period; label: string; long: string }[] = [
-  { p: 30, label: '30 days', long: 'the last 30 days' },
-  { p: 90, label: '90 days', long: 'the last 90 days' },
+  { p: 30, label: 'Last 30 days', long: 'the last 30 days' },
+  { p: 90, label: 'Last quarter', long: 'the last quarter (90 days)' },
   { p: 0, label: 'All time', long: 'all time' },
 ]
 const STALE_HOURS = 30
@@ -154,7 +154,7 @@ export default function SalesFunnel({ onNavigate }: { onNavigate?: (p: Page) => 
 
           {v && (
             <section className="hub-card" aria-label="Deals">
-              <div className="hub-card-head"><div><h2>Deals</h2><div className="hub-sub">{v.rows.length} shown{v.hidden ? `, ${v.hidden} hidden by configuration` : ''}</div></div></div>
+              <div className="hub-card-head"><div><h2>Deals</h2><div className="hub-sub">{v.rows.length} shown{v.hidden ? `, ${v.hidden} hidden in this view` : ''}</div></div></div>
               <div className="hub-tablewrap">
                 <table className="hub-table fn-table">
                   <thead><tr><th>Deal</th><th>Owner</th><th>Step</th><th className="num">Value</th><th className="num">Days in stage</th><th>Next action</th></tr></thead>

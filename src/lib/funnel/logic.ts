@@ -26,7 +26,8 @@ export interface PipelineCfg {
   pre: Record<string, string>; lostStage: number | null; wonStep: number | null
   steps: { name: string; stages: number[] }[]
 }
-export interface FunnelConfig { windowDays?: number; hiddenDeals?: number[]; pipelines: PipelineCfg[]; stageNames: Record<string, string> }
+/** hiddenDeals: left out of every view. hiddenIn30Days: left out of the 30 day view only (clean-up records that still count over a quarter or all time). */
+export interface FunnelConfig { windowDays?: number; hiddenDeals?: number[]; hiddenIn30Days?: number[]; pipelines: PipelineCfg[]; stageNames: Record<string, string> }
 export interface SyncMeta { ok: boolean; syncedAt?: string; lastGoodAt?: string; attemptedAt?: string; error?: string; deals?: number; historyWaiting?: number }
 export interface FunnelData {
   config: FunnelConfig | null; deals: Deal[]; activities: Record<number, Activity>; users: Record<number, string>; sync: SyncMeta | null
@@ -140,7 +141,7 @@ export function buildView(data: FunnelData, pipelineKey: string, period: Period,
   const cfg = data.config
   const p = cfg?.pipelines.find(x => x.key === pipelineKey)
   if (!cfg || !p) return null
-  const hiddenIds = new Set(cfg.hiddenDeals || [])
+  const hiddenIds = new Set([...(cfg.hiddenDeals || []), ...(period === 30 ? cfg.hiddenIn30Days || [] : [])])
   const all = data.deals.filter(d => d.pipeline === p.key && !d.deleted)
   const ds = all.filter(d => !hiddenIds.has(d.id))
   const n = p.steps.length

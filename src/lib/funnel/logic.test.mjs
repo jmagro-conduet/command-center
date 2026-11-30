@@ -104,6 +104,14 @@ test('hidden deals are left out of everything and counted', () => {
   assert.equal(v.hidden, 1); assert.equal(v.kpi.wentLive, 0); assert.equal(v.reach[6], 0)
 })
 
+test('hiddenIn30Days leaves a deal out of the 30 day view only; it still counts over a quarter and all time', () => {
+  const d = base(); d.config = { ...cfg, hiddenIn30Days: [D.id] }
+  const v30 = F.buildView(d, 'aj', 30, NOW), v90 = F.buildView(d, 'aj', 90, NOW), all = F.buildView(d, 'aj', 0, NOW)
+  assert.equal(v30.kpi.lost, 0); assert.equal(v30.hidden, 1); assert.equal(v30.rows.some(r => r.deal.id === D.id), false)
+  assert.equal(v90.kpi.lost, 1); assert.equal(v90.hidden, 0); assert.equal(v90.rows.some(r => r.deal.id === D.id), true)
+  assert.equal(all.kpi.lost, 2); assert.equal(all.hidden, 0)
+})
+
 test('deleted deals are ignored; unknown pipeline or missing config gives no view', () => {
   assert.equal(F.buildView(data([{ ...A, deleted: true }]), 'aj', 30, NOW).kpi.open, 0)
   assert.equal(F.buildView(base(), 'zzz', 30, NOW), null); assert.equal(F.buildView(F.emptyFunnel(), 'aj', 30, NOW), null)

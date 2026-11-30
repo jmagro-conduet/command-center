@@ -75,7 +75,8 @@ other sync functions).
 
 * **Funnel step**: a named step made of one or more Pipedrive stages (for example Pilot is two stages). The mapping is the
   `config/funnel` document seeded by the migration; edit it with a plain `update` on `funnel_docs` (a re-run never overwrites
-  it). It also holds `hiddenDeals`, a list of deal ids to leave out everywhere (for example Pipedrive clean-up records).
+  it). It also holds `hiddenDeals`, a list of deal ids to leave out of every view, and `hiddenIn30Days`, ids left out of the Last
+  30 days view only (for example Pipedrive clean-up records that were marked lost in bulk, which still count in Last quarter and All time).
 * **Reached**: ever sat in that step or a later one (all time). **Entered**: moved into the step during the period.
   **In stage**: open deals there now. **Onward**: of the deals that reached a step, the share that reached the next (always all time).
 * **Went Live**: reached the pipeline's final step (Pipedrive keeps Live deals open), or Pipedrive marked it won. The Partnership
@@ -87,7 +88,7 @@ other sync functions).
 * **Avg days to Pilot / Paying / Lost**: average days from the deal being added to the day it reached the Pilot step (contract signed, the step
   before Live), went Live (treated as paid conversion; Pipedrive has no paid flag), or became lost, for deals that did so in the period.
   Read together they show whether deals that drag are more likely to be lost.
-* **Period**: the last 30 or 90 calendar days including today, or all time.
+* **Period**: Last 30 days, Last quarter (the last 90 days) or All time, counting calendar days including today.
 
 ## Checks
 
