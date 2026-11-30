@@ -2,7 +2,7 @@
 
 The Sales Funnel page (`src/pages/SalesFunnel.tsx`) shows Pipedrive deals by funnel step: reached, entered, in stage, onward
 conversion, stage movements, a deals table, and standard CRM KPIs (open deals and value, added, moved, went Live, lost, win
-rate, lost rate, average days to Pilot, to Paying and to Lost). It reads a copy of Pipedrive in `public.funnel_docs`; it never calls Pipedrive.
+rate, average days to Pilot). It reads a copy of Pipedrive in `public.funnel_docs`; it never calls Pipedrive.
 
 | Piece | Where |
 |---|---|
@@ -81,13 +81,14 @@ other sync functions).
   **In stage**: open deals there now. **Onward**: of the deals that reached a step, the share that reached the next (always all time).
 * **Went Live**: reached the pipeline's final step (Pipedrive keeps Live deals open), or Pipedrive marked it won. The Partnership
   pipeline has no Live step, so it shows no win rate.
-* **Lost**: counts in a period only if the deal became lost in it (the day it entered the Lost stage, else its Pipedrive close
-  date). A deal cancelled long ago drops out of the 30 day view and returns under All time.
-* **Win rate** = went Live ÷ (went Live + lost) in the period, **lost rate** = lost ÷ the same total. Both show a dash until at
-  least 5 deals have closed in the period, with the count underneath.
-* **Avg days to Pilot / Paying / Lost**: average days from the deal being added to the day it reached the Pilot step (contract signed, the step
-  before Live), went Live (treated as paid conversion; Pipedrive has no paid flag), or became lost, for deals that did so in the period.
-  Read together they show whether deals that drag are more likely to be lost.
+* **Lost** (no card; still used by Win rate, the Movements list and the Deals table): counts in a period only if the deal became
+  lost in it (the day it entered the Lost stage, else its Pipedrive close date). A deal cancelled long ago drops out of the 30 day
+  view and returns under All time.
+* **Win rate** = went Live ÷ (went Live + lost) in the period. It shows a dash until at least 5 deals have closed in the period,
+  with the count underneath.
+* **Avg days to Pilot**: average days from the deal being added to the day it reached the Pilot step (contract signed, the step
+  before Live), for deals that did so in the period. Live is the paid-conversion stage (confirmed; Pipedrive has no paid flag).
+  The page no longer shows cards for lost rate, days to Paying or days to Lost; the maths for them is still in `logic.ts`.
 * **Period**: Last 30 days, Last quarter (the last 90 days) or All time, counting calendar days including today.
 
 ## Checks

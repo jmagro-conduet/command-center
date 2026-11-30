@@ -248,7 +248,6 @@ function FunnelCard({ c }: { c: Ctx }) {
           <div className="hub-big">{t.open}<small>open deals</small></div>
           <div className="hub-row"><span>Added</span><b>{t.added}</b></div>
           <div className="hub-row"><span>Went Live</span><b>{t.wentLive}</b></div>
-          <div className="hub-row"><span>Lost</span><b>{t.lost}</b></div>
         </>)
       }}</Body>
     </Card>
