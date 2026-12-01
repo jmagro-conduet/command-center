@@ -4,6 +4,7 @@ import {
   LineChart, ClipboardCheck, Bug, GraduationCap, Settings, LogOut, ChevronLeft, FileSearch, Milestone, Target, House, Building2, Handshake, Funnel,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
+import { prefetchStrategy } from '../../lib/strategy/useStrategy'
 import { useOperator } from '../../context/OperatorContext'
 import { canOpen, navGroups, navPages, pageDef } from '../../lib/access/core'
 import { computeHealthIssues, fetchDismissals, filterActive } from '../../lib/dataHealth'
@@ -160,8 +161,10 @@ export default function Sidebar({ activePage, onNavigate }: Props) {
             whiteSpace: 'nowrap',
           }}
           onMouseEnter={e => {
+            if (item.id === 'strategy') prefetchStrategy(user?.email)
             if (!active) e.currentTarget.style.background = 'rgba(0,0,0,0.05)'
           }}
+          onFocus={() => { if (item.id === 'strategy') prefetchStrategy(user?.email) }}
           onMouseLeave={e => {
             if (!active) e.currentTarget.style.background = 'transparent'
           }}

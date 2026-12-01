@@ -44,6 +44,31 @@ async function fetchDocs(): Promise<Row[]> {
   return out
 }
 
+// Last good read, kept in memory for the signed-in user only. Reopening Strategy paints from it at once and then
+// refreshes behind the scenes (stale-while-revalidate); hovering the sidebar link warms it before the first open.
+// Keyed by email so another user signing in on the same tab never sees it. Never holds an empty or failed read.
+let cache: { email: string; rows: Row[]; at: number } | null = null
+let inflight: { email: string; p: Promise<Row[]> } | null = null
+const cachedFor = (email?: string) => (email && cache && cache.email === email ? cache.rows : null)
+
+/** One shared request at a time per user, so a poll, a prefetch and a mount never double up. */
+function readDocs(email: string): Promise<Row[]> {
+  if (inflight && inflight.email === email) return inflight.p
+  const p = fetchDocs().then(rows => { cache = { email, rows, at: Date.now() }; return rows })
+  const slot = { email, p }
+  inflight = slot
+  const done = () => { if (inflight === slot) inflight = null }
+  p.then(done, done)
+  return p
+}
+
+/** Warm the cache (sidebar hover). Skipped if a read is already running or the cache is under 10 seconds old. */
+export function prefetchStrategy(email: string | undefined) {
+  if (!email || (inflight && inflight.email === email)) return
+  if (cache && cache.email === email && Date.now() - cache.at < 10_000) return
+  readDocs(email).catch(() => { /* the page shows its own error state if it still fails when opened */ })
+}
+
 export function buildData(rows: Row[]): Data {
   const d = emptyData()
   for (const r of rows) {
@@ -73,14 +98,15 @@ export function loadStrategyData(): Promise<Data> {
 }
 
 export function useStrategy(enabled: boolean, email: string | undefined) {
-  const [rows, setRows] = useState<Map<string, Row>>(new Map())
-  const [load, setLoad] = useState<StrategyLoad>('loading')
+  const [rows, setRows] = useState<Map<string, Row>>(() => new Map((cachedFor(email) || []).map(r => [r.collection + '/' + r.doc_id, r])))
+  const [load, setLoad] = useState<StrategyLoad>(() => (cachedFor(email) ? 'ready' : 'loading'))
   const [loadError, setLoadError] = useState('')
   const sigRef = useRef('')
 
   const refetch = useCallback(async () => {
+    if (!email) return
     try {
-      const docs = await fetchDocs()
+      const docs = await readDocs(email)
       const sig = docs.map(r => r.collection + '/' + r.doc_id + '@' + r.updated_at).join('|')
       if (sig !== sigRef.current) { sigRef.current = sig; setRows(new Map(docs.map(r => [r.collection + '/' + r.doc_id, r]))) }
       setLoad('ready'); setLoadError('')
@@ -88,11 +114,16 @@ export function useStrategy(enabled: boolean, email: string | undefined) {
       const e = err as DbError
       console.error('[strategy] load failed', err)
       setLoadError([e?.code, e?.message, e?.details, e?.hint].filter(Boolean).join(' | ') || String(err))
-      if (isMissingTable(e)) setLoad('not_ready')
-      else if (isDenied(e)) setLoad('denied')
+      if (isMissingTable(e)) { cache = null; setLoad('not_ready') }
+      else if (isDenied(e)) { cache = null; setLoad('denied') }
       else setLoad(prev => (prev === 'ready' ? prev : 'error')) // keep showing data if a background poll fails
     }
-  }, [])
+  }, [email])
+
+  // Keep the cache in step with local edits too, so reopening right after a save shows the save.
+  useEffect(() => {
+    if (email && load === 'ready') cache = { email, rows: [...rows.values()], at: cache?.at ?? Date.now() }
+  }, [rows, load, email])
 
   useEffect(() => {
     if (!enabled) return
