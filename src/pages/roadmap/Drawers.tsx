@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { authClient } from '../../lib/supabase'
 import type { Doc } from '../../lib/roadmap/logic'
 import {
@@ -176,8 +176,12 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
   const [item, setItem] = useState({ title: it?.title || '', story: it?.story || '', owner: it?.owner || '', hor: it?.horizon || 'idea', note: it?.note || '' })
   const [intake, setIntake] = useState<Intake>(() => ({ ...emptyIntake(), ...((it?.intake as Partial<Intake>) || {}) }))
   const [err, setErr] = useState('')
+  // Two views of the same modal: the idea with its scoring form, and a full edit view for its details.
+  const [mode, setMode] = useState<'view' | 'edit'>('view')
+  useEffect(() => { document.querySelector('.rm-modal')?.scrollTo(0, 0) }, [mode])
   if (!c) return null
   const iv = (it?.intake || null) as Partial<Intake> | null
+  const totalReq = missingIntake(null).length
   const lab = (opts: [string, string][], k?: string) => (opts.find(o => o[0] === k) || [k, k])[1] || ''
   const lacking = it && it.horizon === 'idea' ? missingIntake(iv) : []
   const numv = (x: string) => (x.trim() === '' ? null : Number(x))
@@ -204,14 +208,44 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
     const ci = cleanIntake(intake)
     // The story is the JTBD sentence when the structured fields are filled in; otherwise keep the existing story.
     const story = jtbdSentence(ci) || item.story.trim()
-    try { await ctx.writer.update('items', it.id, { title: item.title.trim(), story, intake: ci, owner: item.owner.trim(), horizon: item.hor, note: item.note.trim(), updatedAt: nowIso() }); ctx.closeDrawer(); ctx.toast('Saved') } catch { ctx.toast("Couldn't save. Try again.") }
+    try { await ctx.writer.update('items', it.id, { title: item.title.trim(), story, intake: ci, owner: item.owner.trim(), horizon: item.hor, note: item.note.trim(), updatedAt: nowIso() }); setMode('view'); ctx.toast('Details saved') } catch { ctx.toast("Couldn't save. Try again.") }
+  }
+
+  if (mode === 'edit' && it) {
+    // Fields still missing are outlined in red as you work, and drop off as you fill them in.
+    const miss = item.hor === 'idea' ? missingIntake(intake) : []
+    const bad = new Set<string>(miss.map(m => m.key))
+    return (
+      <Modal eyebrow="Edit details" title={c.title} onClose={ctx.closeDrawer}>
+        <button type="button" className="rm-back" onClick={() => setMode('view')}>← Back to the idea</button>
+        {miss.length > 0 && <div className="rm-alert" role="alert"><div><strong>Still needed before the cut line</strong>{miss.map(m => m.label).join(', ')}.</div></div>}
+        <form className="rm-form" onSubmit={saveItem} noValidate>
+          <label className="full">Name<input value={item.title} onChange={e => setItem({ ...item, title: e.target.value })} /></label>
+          {!it.intake && <label className="full">Customer story<textarea value={item.story} onChange={e => setItem({ ...item, story: e.target.value })} placeholder="Who uses it, what Raphie does, and what changes for them" /></label>}
+          <IntakeFields f={intake} set={(k, v2) => setIntake(p => ({ ...p, [k]: v2 }))} bad={bad} />
+          <label>Lead<input value={item.owner} onChange={e => setItem({ ...item, owner: e.target.value })} /></label>
+          <label>List<select value={item.hor} onChange={e => setItem({ ...item, hor: e.target.value })}>{['idea', 'next', 'later', 'parked'].map(k => <option key={k} value={k}>{HOR[k].replace(' (Miro)', '')}</option>)}</select></label>
+          <label className="full">Notes<textarea style={{ minHeight: 60 }} value={item.note} onChange={e => setItem({ ...item, note: e.target.value })} /></label>
+          <div className="full rm-actions" style={{ alignItems: 'center' }}>
+            {item.hor === 'idea' && <span className="rm-muted" style={{ marginRight: 'auto', fontSize: 13 }}>{totalReq - miss.length} of {totalReq} details done</span>}
+            <button type="button" className="rm-btn rm-btn--ghost" onClick={() => setMode('view')}>Back</button>
+            <button type="submit" className="rm-btn">Save details</button>
+          </div>
+        </form>
+      </Modal>
+    )
   }
 
   return (
     <Modal eyebrow={c.src + (c.added ? ' · added ' + fmt(c.added.slice(0, 10)) : '')} title={c.title} onClose={ctx.closeDrawer}>
       {c.must && <div style={{ marginTop: 10 }}><span className="rm-chip dark">Must have</span></div>}
-      {it && <div className="rm-why"><small>Customer story</small>{it.story || <span style={{ color: '#b45309' }}>No story yet. Add one before scoring.</span>}</div>}
-      {lacking.length > 0 && <div className="rm-why" style={{ color: '#b45309' }}><small>Not ready for the cut line</small>Still missing: {lacking.map(m => m.label).join(', ')}. Add them under Edit the item.</div>}
+      {lacking.length > 0 && <div className="rm-alert" role="alert">
+        <div><strong>Not ready for the cut line</strong>{lacking.length === totalReq ? `None of the ${totalReq} required details are filled in yet.` : `Missing ${lacking.length} of ${totalReq} details: ${lacking.map(m => m.label).join(', ')}.`}</div>
+        {ctx.canEdit && <button type="button" className="rm-btn rm-btn--danger" onClick={() => setMode('edit')}>Complete the details</button>}
+      </div>}
+      {it && it.story && <div className="rm-why"><small>Customer story</small>{it.story}</div>}
+      {it && !it.story && lacking.length === 0 && <div className="rm-why"><small>Customer story</small><span className="rm-miss">No story yet. Add one in Edit details before scoring.</span></div>}
+      {it && ctx.canEdit && lacking.length === 0 && <div className="rm-dactions"><button type="button" className="rm-btn rm-btn--ghost" onClick={() => setMode('edit')}>Edit details</button></div>}
       <dl className="rm-facts">
         <dt>Lead</dt><dd>{c.lead || 'Not set'}</dd>
         {iv && iv.problem && <><dt>Problem</dt><dd>{iv.problem}</dd></>}
@@ -254,16 +288,6 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
           {err && <p className="full rm-err">{err}</p>}
           <div className="full rm-actions"><button type="button" className="rm-btn rm-btn--ghost" onClick={ctx.closeDrawer}>Cancel</button><button type="submit" className="rm-btn">Save score</button></div>
         </form>
-        {it && <details style={{ marginTop: 16 }}><summary className="rm-eyebrow" style={{ cursor: 'pointer' }}>Edit the item</summary>
-          <form className="rm-form" onSubmit={saveItem} noValidate>
-            <label className="full">Name<input value={item.title} onChange={e => setItem({ ...item, title: e.target.value })} /></label>
-            {!it.intake && <label className="full">Customer story<textarea value={item.story} onChange={e => setItem({ ...item, story: e.target.value })} placeholder="Who uses it, what Raphie does, and what changes for them" /></label>}
-            <IntakeFields f={intake} set={(k, v2) => setIntake(p => ({ ...p, [k]: v2 }))} bad={new Set()} />
-            <label>Lead<input value={item.owner} onChange={e => setItem({ ...item, owner: e.target.value })} /></label>
-            <label>List<select value={item.hor} onChange={e => setItem({ ...item, hor: e.target.value })}>{['idea', 'next', 'later', 'parked'].map(k => <option key={k} value={k}>{HOR[k].replace(' (Miro)', '')}</option>)}</select></label>
-            <label className="full">Notes<textarea style={{ minHeight: 60 }} value={item.note} onChange={e => setItem({ ...item, note: e.target.value })} /></label>
-            <div className="full rm-actions"><button type="submit" className="rm-btn rm-btn--ghost">Save item</button></div>
-          </form></details>}
       </>}
     </Modal>
   )

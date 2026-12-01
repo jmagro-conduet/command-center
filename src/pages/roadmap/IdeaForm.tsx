@@ -18,7 +18,7 @@ const TRACK_OPTS: [string, string][] = TRACK_KEYS.map(k => [k, `${TRACKS[k].t} $
 
 /** The seven framework fields as one controlled group. `bad` highlights fields still missing after a submit attempt. */
 export function IntakeFields({ f, set, bad }: { f: Intake; set: Setter; bad: Set<string> }) {
-  const hi = (k: keyof Intake): React.CSSProperties | undefined => (bad.has(k) ? { borderColor: '#e53e3e' } : undefined)
+  const hi = (k: keyof Intake): React.CSSProperties | undefined => (bad.has(k) ? { borderColor: '#e53e3e', boxShadow: '0 0 0 1px #e53e3e' } : undefined)
   const txt = (k: keyof Intake) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => set(k, e.target.value as never)
   const pick = (k: keyof Intake, opts: [string, string][], blank = 'Choose one') => (
     <select value={f[k]} onChange={txt(k)} style={hi(k)} aria-invalid={bad.has(k)}>
@@ -90,7 +90,7 @@ export function IdeaModal({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
     <Modal eyebrow="Future Focus" title="Add an idea" onClose={onClose}>
       <p className="rm-sub" style={{ marginTop: 8 }}>Every field is needed so the idea can be sized and scored in the cut line exercise without anyone chasing you for details. Rough numbers are fine.</p>
       <form className="rm-form" onSubmit={submit} noValidate>
-        <label className="full">Idea name<input value={name} onChange={e => setName(e.target.value)} style={tried && nameBad ? { borderColor: '#e53e3e' } : undefined} placeholder="Short and specific, e.g. Deposit failure retry" autoFocus /></label>
+        <label className="full">Idea name<input value={name} onChange={e => setName(e.target.value)} style={tried && nameBad ? { borderColor: '#e53e3e', boxShadow: '0 0 0 1px #e53e3e' } : undefined} placeholder="Short and specific, e.g. Deposit failure retry" autoFocus /></label>
         <IntakeFields f={f} set={set} bad={bad} />
         {tried && left > 0 && <p className="full rm-err" role="alert">Still needed: {[...(nameBad ? ['Idea name'] : []), ...miss.map(m => m.label)].join(', ')}.</p>}
         <div className="full rm-actions" style={{ alignItems: 'center' }}>
