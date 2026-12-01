@@ -276,6 +276,13 @@
 .rm-rk b { display: block; font-weight: 600; font-size: 13px; color: var(--ink); margin-bottom: 2px; }
 .rm-form-card { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 10px; align-items: start; background: #fff; border: 1.5px solid var(--line); border-radius: 16px; padding: 14px; }
 .rm-form-card p { grid-column: 1 / -1; font-size: 13px; color: var(--ink-2); }
+.rm-capacity { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; background: #fff; border: 1.5px solid var(--line); border-radius: 16px; padding: 12px 14px; font-size: 13px; }
+.rm-capacity > div:first-child { max-width: 60ch; line-height: 1.45; }
+.rm-capin { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.rm-capin label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: #323232; }
+.rm .rm-capin input[type="number"] { width: 96px; }
+.rm-capout { display: flex; align-items: baseline; gap: 6px; padding-bottom: 6px; color: #323232; }
+.rm-capout strong { font-family: var(--font-display); font-size: 20px; font-weight: 700; color: #000; font-variant-numeric: tabular-nums; }
 .rm-form-card.news { grid-template-columns: 2fr 1.4fr 1.4fr 160px; }
 .rm-form-card.news textarea { grid-column: 1 / 4; min-height: 42px; }
 

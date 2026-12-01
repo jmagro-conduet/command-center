@@ -8,6 +8,9 @@ import type { Ctx, DrawerState } from './ui'
 import { ExtLink, Modal, StatusChip } from './ui'
 import { saveErr, newsWrite } from './helpers'
 import { ActChip, CatChip } from './NewsTab'
+import { IntakeFields } from './IdeaForm'
+import type { Intake } from '../../lib/roadmap/intake'
+import { ASKER_TYPES, IMPACT_LEVELS, IMPACT_LEVERS, cleanIntake, emptyIntake, jtbdSentence, missingIntake } from '../../lib/roadmap/intake'
 
 const nowIso = () => new Date().toISOString()
 const krAll = (ctx: Ctx): Doc[] => ((ctx.v.meta && ctx.v.meta.objectives) || []).flatMap((o: Doc) => (o.krs || []).map((k: Doc) => Object.assign({ obj: o.name }, k)))
@@ -171,8 +174,12 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
     must: !!r.mustHave, mustReason: r.mustReason || '', mustAlign: r.mustAlign || '', mustAlignDetail: r.mustAlignDetail || '',
   })
   const [item, setItem] = useState({ title: it?.title || '', story: it?.story || '', owner: it?.owner || '', hor: it?.horizon || 'idea', note: it?.note || '' })
+  const [intake, setIntake] = useState<Intake>(() => ({ ...emptyIntake(), ...((it?.intake as Partial<Intake>) || {}) }))
   const [err, setErr] = useState('')
   if (!c) return null
+  const iv = (it?.intake || null) as Partial<Intake> | null
+  const lab = (opts: [string, string][], k?: string) => (opts.find(o => o[0] === k) || [k, k])[1] || ''
+  const lacking = it && it.horizon === 'idea' ? missingIntake(iv) : []
   const numv = (x: string) => (x.trim() === '' ? null : Number(x))
   const pv = riceScore({ reach: numv(f.reach), impact: numv(f.impact), conf: numv(f.conf), effort: numv(f.effort) })
   const krs = krAll(ctx)
@@ -194,15 +201,27 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
   async function saveItem(e: React.FormEvent) {
     e.preventDefault()
     if (!item.title.trim() || !it) return
-    try { await ctx.writer.update('items', it.id, { title: item.title.trim(), story: item.story.trim(), owner: item.owner.trim(), horizon: item.hor, note: item.note.trim(), updatedAt: nowIso() }); ctx.closeDrawer(); ctx.toast('Saved') } catch { ctx.toast("Couldn't save. Try again.") }
+    const ci = cleanIntake(intake)
+    // The story is the JTBD sentence when the structured fields are filled in; otherwise keep the existing story.
+    const story = jtbdSentence(ci) || item.story.trim()
+    try { await ctx.writer.update('items', it.id, { title: item.title.trim(), story, intake: ci, owner: item.owner.trim(), horizon: item.hor, note: item.note.trim(), updatedAt: nowIso() }); ctx.closeDrawer(); ctx.toast('Saved') } catch { ctx.toast("Couldn't save. Try again.") }
   }
 
   return (
     <Modal eyebrow={c.src + (c.added ? ' · added ' + fmt(c.added.slice(0, 10)) : '')} title={c.title} onClose={ctx.closeDrawer}>
       {c.must && <div style={{ marginTop: 10 }}><span className="rm-chip dark">Must have</span></div>}
       {it && <div className="rm-why"><small>Customer story</small>{it.story || <span style={{ color: '#b45309' }}>No story yet. Add one before scoring.</span>}</div>}
+      {lacking.length > 0 && <div className="rm-why" style={{ color: '#b45309' }}><small>Not ready for the cut line</small>Still missing: {lacking.map(m => m.label).join(', ')}. Add them under Edit the item.</div>}
       <dl className="rm-facts">
         <dt>Lead</dt><dd>{c.lead || 'Not set'}</dd>
+        {iv && iv.problem && <><dt>Problem</dt><dd>{iv.problem}</dd></>}
+        {iv && (iv.painFreq || iv.painScale || iv.painCost) && <><dt>Pain today</dt><dd>{[iv.painFreq && 'How often: ' + iv.painFreq, iv.painScale && 'Touches: ' + iv.painScale, iv.painCost && 'Costs: ' + iv.painCost].filter(Boolean).join(' · ')}</dd></>}
+        {iv && iv.askerName && <><dt>Asked by</dt><dd>{lab(ASKER_TYPES, iv.askerType)}: {iv.askerName}</dd></>}
+        {iv && iv.evidence && <><dt>Evidence</dt><dd>{iv.evidence}</dd></>}
+        {iv && iv.solution && <><dt>Proposed solution</dt><dd>{iv.solution}</dd></>}
+        {iv && iv.impactLevel && <><dt>Business impact</dt><dd>{lab(IMPACT_LEVELS, iv.impactLevel)}{iv.impactLever ? ' · moves ' + lab(IMPACT_LEVERS, iv.impactLever).toLowerCase() : ''}</dd></>}
+        {iv && iv.track && TRACKS[iv.track] && <><dt>Track</dt><dd>{TRACKS[iv.track].t} {TRACKS[iv.track].n}</dd></>}
+        {it && it.submittedBy && <><dt>Submitted by</dt><dd>{it.submittedBy}</dd></>}
         {it && it.note && <><dt>Notes</dt><dd>{it.note}</dd></>}
         {it && it.reason && <><dt>Why parked</dt><dd>{it.reason}</dd></>}
         {it && safeUrl(it.docUrl) && <><dt>Document</dt><dd><ExtLink href={it.docUrl}>Open the full doc ↗</ExtLink></dd></>}
@@ -219,8 +238,8 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
           <label>What changes for them<input value={f.impactNote} onChange={set('impactNote')} placeholder="e.g. cuts escalations on deposits" /></label>
           <label>Confidence<select value={f.conf} onChange={set('conf')}><option value="">Not set</option>{CONF.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
           <label>Evidence<input value={f.confNote} onChange={set('confNote')} placeholder="e.g. 3 operator asks, QA data" /></label>
-          <label>Effort · person-weeks<input type="number" min="0" step="0.5" inputMode="decimal" value={f.effort} onChange={set('effort')} placeholder="e.g. 4" /></label>
-          <label>Who does the work<input value={f.effortNote} onChange={set('effortNote')} placeholder="e.g. 2 Pixie devs, 2 sprints" /></label>
+          <label>Effort · engineer-sprints (1 engineer for 1 sprint = 1)<input type="number" min="0" step="0.5" inputMode="decimal" value={f.effort} onChange={set('effort')} placeholder="e.g. 4" /></label>
+          <label>Who does the work<input value={f.effortNote} onChange={set('effortNote')} placeholder="e.g. 2 Pixie devs, 2 sprints = 4" /></label>
           <p className="full" style={{ margin: 0, fontSize: 14, fontWeight: 500 }}>{pv != null ? `Score ${pv.toFixed(1)}` : 'Fill in all four to get a score.'}</p>
           <div className="full rm-eyebrow" style={{ marginTop: 6, marginBottom: 0 }}>Must have</div>
           <label className="full rm-mustbox"><input type="checkbox" checked={f.must} onChange={e => setF(p => ({ ...p, must: e.target.checked }))} /><span>Mark as a must have. It goes above every RICE score and above the capacity line.</span></label>
@@ -238,7 +257,8 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
         {it && <details style={{ marginTop: 16 }}><summary className="rm-eyebrow" style={{ cursor: 'pointer' }}>Edit the item</summary>
           <form className="rm-form" onSubmit={saveItem} noValidate>
             <label className="full">Name<input value={item.title} onChange={e => setItem({ ...item, title: e.target.value })} /></label>
-            <label className="full">Customer story<textarea value={item.story} onChange={e => setItem({ ...item, story: e.target.value })} placeholder="Who uses it, what Raphie does, and what changes for them" /></label>
+            {!it.intake && <label className="full">Customer story<textarea value={item.story} onChange={e => setItem({ ...item, story: e.target.value })} placeholder="Who uses it, what Raphie does, and what changes for them" /></label>}
+            <IntakeFields f={intake} set={(k, v2) => setIntake(p => ({ ...p, [k]: v2 }))} bad={new Set()} />
             <label>Lead<input value={item.owner} onChange={e => setItem({ ...item, owner: e.target.value })} /></label>
             <label>List<select value={item.hor} onChange={e => setItem({ ...item, hor: e.target.value })}>{['idea', 'next', 'later', 'parked'].map(k => <option key={k} value={k}>{HOR[k].replace(' (Miro)', '')}</option>)}</select></label>
             <label className="full">Notes<textarea style={{ minHeight: 60 }} value={item.note} onChange={e => setItem({ ...item, note: e.target.value })} /></label>

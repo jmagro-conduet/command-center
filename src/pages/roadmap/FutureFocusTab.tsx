@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import type { Candidate } from '../../lib/roadmap/logic'
-import { ALIGN, CONF, IMPACT, candidates, fmt, newId } from '../../lib/roadmap/logic'
+import { ALIGN, CONF, IMPACT, candidates, fmt } from '../../lib/roadmap/logic'
+import { capacityOf, effortAbove } from '../../lib/roadmap/intake'
 import type { Ctx } from './ui'
 import { saveErr } from './helpers'
+import { IdeaModal } from './IdeaForm'
 
 type Sort = 'rank' | 'new' | 'old'
 type Filter = 'all' | 'active' | 'must' | 'unscored'
@@ -12,8 +14,6 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
   const [sort, setSort] = useState<Sort>('rank')
   const [filter, setFilter] = useState<Filter>('active')
   const [ideaOpen, setIdeaOpen] = useState(false)
-  const [title, setTitle] = useState('')
-  const [story, setStory] = useState('')
 
   const all = candidates(v, ctx.P)
   const C = filter === 'active' ? all.filter(c => !c.parked) : filter === 'must' ? all.filter(c => c.must) : filter === 'unscored' ? all.filter(c => c.score == null && !c.must) : all.slice()
@@ -37,14 +37,11 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
     try { await (v.planning ? ctx.writer.update('meta', 'planning', { cutline: n }) : ctx.writer.set('meta', 'planning', { cutline: n })) }
     catch (e) { ctx.toast(saveErr(e, "Couldn't move the line. Try again.")) }
   }
-  async function addIdea(e: React.FormEvent) {
-    e.preventDefault()
-    if (!title.trim()) return
-    const now = new Date().toISOString()
-    try {
-      await ctx.writer.set('items', newId('idea'), { title: title.trim(), story: story.trim(), theme: '', horizon: 'idea', priority: '', owner: '', assignedTo: '', delivery: 'tbc', source: 'meeting', note: '', reason: '', order: 1000 + v.items.size, createdAt: now, updatedAt: now })
-      setTitle(''); setStory(''); setIdeaOpen(false); ctx.toast('Idea added. Score it to rank it.')
-    } catch { ctx.toast("Couldn't add the idea. Try again.") }
+  async function saveCapacity(k: 'engineers' | 'sprints', raw: string) {
+    const val = raw === '' ? null : Number(raw)
+    if (val != null && (isNaN(val) || val <= 0)) { ctx.toast('Use a number above 0.'); return }
+    try { await (v.planning ? ctx.writer.update('meta', 'planning', { [k]: val }) : ctx.writer.set('meta', 'planning', { [k]: val })) }
+    catch (e) { ctx.toast(saveErr(e, "Couldn't save the capacity. Try again.")) }
   }
 
   const num = (c: Candidate, k: string, step: string) => ed
@@ -61,8 +58,11 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
   const cutMsg = cut === 0
     ? `Capacity line: score items or mark must haves to fill the ${slots} slot${slots === 1 ? '' : 's'} above this line.`
     : `Capacity line: room for ${slots} item${slots === 1 ? '' : 's'} in the next planning slot. ${cut < slots ? `${cut} filled so far. Only must haves and scored items can sit above the line.` : 'Everything below waits.'}`
+  const cap = capacityOf(v.planning && v.planning.engineers, v.planning && v.planning.sprints)
+  const above = effortAbove(C.map(c => ({ effort: c.r.effort })), cut)
+  const capMsg = cap === null ? '' : `${above.used} of ${cap} engineer-sprints sized above the line${above.used > cap ? `, over by ${Math.round((above.used - cap) * 100) / 100}` : `, ${Math.round((cap - above.used) * 100) / 100} left`}${above.unsized ? `. ${above.unsized} above the line not sized yet` : ''}.`
   const cutRow = (
-    <tr key="cut" className="cut"><td colSpan={8}><div className="rm-cutline">{cutMsg}
+    <tr key="cut" className="cut"><td colSpan={8}><div className="rm-cutline">{cutMsg}{capMsg && <b style={{ fontWeight: 600 }}>{capMsg}</b>}
       {ed && <span className="cb"><button type="button" className="rm-mbtn" onClick={() => moveCut(-1)}>Fewer</button><button type="button" className="rm-mbtn" onClick={() => moveCut(1)}>More</button></span>}
     </div></td></tr>
   )
@@ -98,14 +98,19 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
         <div><h2>Future Focus</h2><p>Work we could pick up next, ranked by RICE score. Only what sits above the line is committed for the next slot of capacity. Score items before quarterly planning so a change in plans (a slot opening up, a new customer ask) is a quick re-rank, not a new estimating session.</p></div>
         {ctx.canEdit && !ideaOpen && <button type="button" className="rm-btn rm-btn--sm" onClick={() => setIdeaOpen(true)}>Add an idea</button>}
       </div>
-      {ctx.canEdit && ideaOpen && (
-        <form className="rm-form-card" onSubmit={addIdea}>
-          <p>Add an idea to the list. Give it a one-line customer story so the team knows what it is when it comes up for scoring: who uses it, what Raphie does, and what changes for them.</p>
-          <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Idea name" aria-label="Idea name" autoFocus />
-          <textarea value={story} onChange={e => setStory(e.target.value)} placeholder="Customer story" aria-label="Customer story" style={{ minHeight: 42 }} />
-          <button className="rm-btn" type="submit">Add idea</button>
-        </form>
-      )}
+      {ctx.canEdit && ideaOpen && <IdeaModal ctx={ctx} onClose={() => setIdeaOpen(false)} />}
+      <div className="rm-capacity">
+        <div><b>Capacity</b> <span className="rm-muted">Estimates are in engineer-sprints: one engineer for one sprint is 1. Engineers times sprints in the quarter is what the team can take on.</span></div>
+        <div className="rm-capin">
+          <label>Engineers{ed
+            ? <input type="number" min="0" step="0.5" inputMode="decimal" key={'eng' + (v.planning?.engineers ?? '')} defaultValue={v.planning?.engineers ?? ''} placeholder="e.g. 4" onBlur={e => { if (e.target.value.trim() !== String(v.planning?.engineers ?? '')) saveCapacity('engineers', e.target.value.trim()) }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+            : <strong>{v.planning?.engineers ?? '–'}</strong>}</label>
+          <label>Sprints in the quarter{ed
+            ? <input type="number" min="0" step="1" inputMode="decimal" key={'spr' + (v.planning?.sprints ?? '')} defaultValue={v.planning?.sprints ?? ''} placeholder="e.g. 6" onBlur={e => { if (e.target.value.trim() !== String(v.planning?.sprints ?? '')) saveCapacity('sprints', e.target.value.trim()) }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+            : <strong>{v.planning?.sprints ?? '–'}</strong>}</label>
+          <div className="rm-capout"><span>Available</span><strong>{cap === null ? '–' : cap}</strong><span>engineer-sprints</span></div>
+        </div>
+      </div>
       <div className="rm-pbar">
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {seg<Sort>(sort, setSort, [['rank', 'Rank'], ['new', 'Newest'], ['old', 'Oldest']], 'Sort by')}
@@ -123,7 +128,7 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
         <div className="rm-rk"><b>Reach</b>Operators who would use it in the next quarter (0 to 10).</div>
         <div className="rm-rk"><b>Impact</b>Per operator: 3 massive, 2 high, 1 medium, 0.5 low, 0.25 minimal.</div>
         <div className="rm-rk"><b>Confidence</b>100% evidence, 80% some evidence, 50% a hunch.</div>
-        <div className="rm-rk"><b>Effort</b>Person-weeks across product, engineering and Pixie.</div>
+        <div className="rm-rk"><b>Effort</b>Engineer-sprints: one engineer for one sprint is 1. Across product, engineering and Pixie.</div>
         <div className="rm-rk"><b>Score</b>Reach × Impact × Confidence ÷ Effort. A guide for the ELT, not a decision.</div>
         <div className="rm-rk"><b>Must have</b>Goes above every RICE score and above the line. Needs a reason and what it aligns to: a key result, a customer commitment, compliance or a contract.</div>
       </div>
