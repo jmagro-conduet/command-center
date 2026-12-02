@@ -63,9 +63,10 @@ function ChunkBar({ c, ctx }: { c: Chunk; ctx: Ctx }) {
 }
 
 function Effort({ ctx }: { ctx: Ctx }) {
-  const { P, q, v } = ctx
+  const { q, v } = ctx
   const tot: Record<string, number> = {}; let sum = 0, sugN = 0
-  P.forEach(p => { const k = +p.done || 0; if (!k) return; const t = p.track || 'none'; tot[t] = (tot[t] || 0) + k; sum += k; if (p.trackFrom !== 'linear') sugN += k })
+  // Every synced project counts, shown on the page or not: this is where the work went, not what the roadmap lists.
+  ;[...v.linear.values()].forEach(p => { const k = +p.done || 0; if (!k) return; const t = p.track || 'none'; tot[t] = (tot[t] || 0) + k; sum += k; if (p.trackFrom !== 'linear') sugN += k })
   const np = (v.sync && +v.sync.noProjectDoneQ4) || 0
   if (np) { tot.none = (tot.none || 0) + np; sum += np }
   const keys = [...Object.keys(TRACKS), 'none'].filter(k => tot[k])

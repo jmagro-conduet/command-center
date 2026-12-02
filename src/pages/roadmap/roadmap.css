@@ -408,6 +408,10 @@
 @media (prefers-reduced-motion: reduce) { .rm button { transition: none; } }
 @media (max-width: 560px) { .rm-alert { flex-direction: column; align-items: stretch; } }
 
+/* Page-versus-Linear check line */
+.rm-qcheck { margin: -4px 0 12px; font-size: 13px; color: #323232; }
+.rm-qcheck b { color: #000; font-weight: 600; }
+
 /* Confirm-before-destructive modal, delete row, hidden-projects list */
 .rm-overlay--top { z-index: 1100; }
 .rm-modal--confirm { max-width: 440px; }

@@ -22,7 +22,7 @@ export default function HiddenProjects({ ctx }: { ctx: Ctx }) {
   }
 
   return (
-    <details className="rm-about rm-hiddenp">
+    <details className="rm-about rm-hiddenp" id="rm-hidden">
       <summary>Hidden projects ({list.length})</summary>
       <p className="rm-sub" style={{ marginTop: 10 }}>
         Linear projects kept off the Roadmap and Board. A project shows for {ctx.q.qName} when it is Planned, In progress, In testing or Completed, has a start and a target date,

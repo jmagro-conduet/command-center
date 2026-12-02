@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { pageAccessFor } from '../lib/pageAccess'
+import { authClient } from '../lib/supabase'
 import { useRoadmap } from '../lib/roadmap/useRoadmap'
 import type { Doc, SnapMeta } from '../lib/roadmap/logic'
-import { allProj, buildChunks, candidates, fmt, fmtDT, makeQuarter, prevQid, qLabelOf, qidOf, quarterHasProjects, snapshotQuarter, viewFromSnapshot } from '../lib/roadmap/logic'
+import { allProj, buildChunks, candidates, fmt, fmtDT, makeQuarter, prevQid, qLabelOf, qidOf, quarterCheck, quarterHasProjects, snapshotQuarter, viewFromSnapshot } from '../lib/roadmap/logic'
 import type { Ctx, DrawerState, TabKey } from './roadmap/ui'
 import { saveErr, boardProjects } from './roadmap/helpers'
 import OverviewTab from './roadmap/OverviewTab'
@@ -38,6 +39,7 @@ export default function Roadmap() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
   const [aboutOpen, setAboutOpen] = useState(false)
+  const [syncing, setSyncing] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const toastTimer = useRef<number | undefined>(undefined)
 
@@ -77,6 +79,37 @@ export default function Roadmap() {
   const q = useMemo(() => (isNext ? nextQ : isLive ? liveQ : snapshotQuarter(snapDoc as Doc)), [isNext, nextQ, isLive, liveQ, snapDoc])
   const P = useMemo(() => allProj(v, q), [v, q])
   const C = useMemo(() => buildChunks(v, q, P), [v, q, P])
+
+  // Sync now: asks the database to run the same Linear sync the daily cron runs, then waits for it to land.
+  // The call is asynchronous, so poll the sync record until it has a newer attempt than the one we started from.
+  async function syncNow() {
+    if (syncing) return
+    setSyncing(true)
+    try {
+      const before = String((v.sync && v.sync.attemptedAt) || '')
+      const { data, error } = await authClient.rpc('roadmap_sync_now')
+      if (error) {
+        if (error.code === 'PGRST202' || /could not find the function/i.test(error.message || '')) toast("Sync now isn't set up yet. The daily sync still runs at 5:41 am ET.")
+        else if (error.code === '42501') toast("You don't have edit access to this roadmap.")
+        else toast("Couldn't start the sync. Try again.")
+        return
+      }
+      const res = data as { ok?: boolean; retryInSeconds?: number } | null
+      if (res && res.ok === false) { toast(`A sync was just started. Try again in ${res.retryInSeconds || 90} seconds.`); return }
+      toast('Syncing from Linear…')
+      for (let i = 0; i < 24; i++) {
+        await new Promise(r => setTimeout(r, 5000))
+        const { data: row } = await authClient.from('roadmap_docs').select('data').eq('collection', 'sync').eq('doc_id', 'linear').maybeSingle()
+        const d = (row?.data || null) as { attemptedAt?: string; ok?: boolean; error?: string } | null
+        if (d && String(d.attemptedAt || '') !== before) {
+          await refetch()
+          toast(d.ok === false ? `The sync failed: ${String(d.error || 'unknown error').slice(0, 120)}` : 'Synced from Linear.')
+          return
+        }
+      }
+      toast('Still syncing. The page updates on its own within a minute.')
+    } finally { setSyncing(false) }
+  }
 
   const goTab = useCallback((t: TabKey) => {
     setTab(t); (document.querySelector('.app-main') as HTMLElement | null)?.scrollTo({ top: 0 })
@@ -201,9 +234,22 @@ export default function Roadmap() {
           <button type="button" className={`rm-fresh ${pill.cls}`} title="Where this data comes from" onClick={() => { setAboutOpen(true); setTimeout(() => document.getElementById('rm-about')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0) }}>
             <i />{pill.text}
           </button>
+          {access.canEdit && isLive && !isNext && <button type="button" className="rm-btn rm-btn--ghost rm-btn--sm" onClick={syncNow} disabled={syncing} title="Pull the latest from Linear now instead of waiting for the daily sync">{syncing ? 'Syncing…' : 'Sync now'}</button>}
           {access.canEdit && !isNext && <button type="button" className="rm-btn rm-btn--ghost rm-btn--sm rm-btn--toggle" aria-pressed={editing} onClick={() => setEditing(e => !e)}>Edit</button>}
         </div>
       </div>
+
+      {/* Does the page match Linear for this quarter? */}
+      {isLive && (() => {
+        const qc = quarterCheck(v, P, q.qName)
+        if (!qc.inLinear) return null
+        return (
+          <p className="rm-qcheck">
+            <b>{q.qName} in Linear:</b> {qc.inLinear} project{qc.inLinear === 1 ? '' : 's'} · {qc.shown} on the roadmap · {qc.hidden} hidden
+            {qc.hidden > 0 && <> (<button type="button" className="rm-lk" onClick={() => { const d = document.getElementById('rm-hidden') as HTMLDetailsElement | null; if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'center' }) } }}>see why</button>)</>}
+          </p>
+        )
+      })()}
 
       {/* North Star */}
       {meta && (meta.northStar || meta.vision) && (

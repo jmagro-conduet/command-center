@@ -62,6 +62,18 @@ test('a planned, dated project tied to next quarter shows in that view and not i
   assert.deepEqual(R.ruleMisses(p, Q4), ['Not in the 2026 Q4 initiative'])
 })
 
+test('quarterCheck reconciles the page against Linear: tied, shown, hidden; cancelled not counted', () => {
+  const v = R.emptyView()
+  v.linear.set('P-1', proj({ id: 'P-1' }))                                                   // shown
+  v.linear.set('P-2', proj({ id: 'P-2', state: 'planned', start: '' }))                      // tied, hidden (no start)
+  v.linear.set('P-3', proj({ id: 'P-3', state: 'canceled' }))                                // cancelled: not counted
+  v.linear.set('P-4', proj({ id: 'P-4', initiatives: ['2026 Q3'] }))                         // another quarter: not counted
+  v.linear.set('P-5', proj({ id: 'P-5' })); v.overrides.set('P-5', { id: 'P-5', hidden: true })   // tied, hidden by hand
+  const c = R.quarterCheck(v, R.allProj(v, Q4), '2026 Q4')
+  assert.deepEqual(c, { inLinear: 3, shown: 1, hidden: 2 })
+  assert.deepEqual(R.quarterCheck(v, R.allProj(v, Q4), '2027 Q1'), { inLinear: 0, shown: 0, hidden: 0 })
+})
+
 test('running logs are exempt: they are ongoing and have no dates', () => {
   assert.deepEqual(R.ruleMisses(proj({ kind: 'bucket', state: 'planned', start: '', target: '', initiatives: [] }), Q4), [])
 })

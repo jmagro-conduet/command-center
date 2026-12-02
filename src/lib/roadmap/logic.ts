@@ -175,6 +175,18 @@ export function ruleMisses(p: Doc, q: Pick<Quarter, 'qName'>): string[] {
 /** True when the project is tied to the quarter's Linear initiative (for example "2027 Q1"), matched loosely on spacing and case. */
 export const tiedToQuarter = (p: Doc, qName: string): boolean => (p.initiatives || []).some((n: string) => normQ(n) === normQ(qName))
 
+/**
+ * A reconciliation of the page against Linear for one quarter: how many open or completed projects are tied to that quarter's
+ * initiative in the synced data, how many of them are on the page, and how many are kept off. Cancelled projects are not
+ * counted (the sync skips most of them by design).
+ */
+export function quarterCheck(v: ViewData, shown: { id: string }[], qName: string): { inLinear: number; shown: number; hidden: number } {
+  const tied = [...v.linear.values()].filter(p => tiedToQuarter(p, qName) && p.state !== 'canceled')
+  const on = new Set(shown.map(p => p.id))
+  const n = tied.filter(p => on.has(p.id)).length
+  return { inLinear: tied.length, shown: n, hidden: tied.length - n }
+}
+
 /** Whether any synced project is tied to that quarter's initiative. Decides whether the Next quarter option appears. */
 export const quarterHasProjects = (v: ViewData, qName: string): boolean => [...v.linear.values()].some(p => tiedToQuarter(p, qName))
 
