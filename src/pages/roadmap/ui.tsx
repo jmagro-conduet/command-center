@@ -7,7 +7,6 @@ import type { Writer } from '../../lib/roadmap/useRoadmap'
 export type TabKey = 'overview' | 'board' | 'next' | 'news'
 export type DrawerState =
   | { kind: 'chunk' | 'project' | 'cand' | 'news'; id: string }
-  | { kind: 'sprint' }
   | null
 
 // Everything a tab or drawer needs, built once per render in Roadmap.tsx.
