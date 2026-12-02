@@ -38,6 +38,30 @@ test('the initiative is matched loosely on spacing and case, and follows the qua
   assert.equal(R.hiddenReason(proj({ initiatives: ['2026 Q4'] }), null, Q3), 'rule')
 })
 
+test('next quarter: the window after the live quarter, across a year boundary, with its own initiative name', () => {
+  const next = R.makeQuarter(Q4.qEnd)
+  assert.equal(next.qName, '2027 Q1'); assert.equal(next.qLabel, 'Q1 2027')
+  assert.deepEqual([next.qStart.getFullYear(), next.qStart.getMonth(), next.qEnd.getMonth()], [2027, 0, 3])
+  assert.equal(R.makeQuarter(Q3.qEnd).qName, '2026 Q4')
+})
+
+test('the Next quarter option appears only once a project is tied to that initiative', () => {
+  const v = R.emptyView()
+  v.linear.set('P-1', proj({ initiatives: ['2026 Q4'] }))
+  assert.equal(R.quarterHasProjects(v, '2027 Q1'), false)
+  v.linear.set('P-2', proj({ id: 'P-2', state: 'backlog', start: '', target: '', initiatives: ['2027 Q1'] }))     // tied counts, even undated
+  assert.equal(R.quarterHasProjects(v, '2027 Q1'), true)
+  assert.equal(R.quarterHasProjects(v, '2027Q1'), true)
+  assert.equal(R.tiedToQuarter(proj({ initiatives: ['2026 Q4', '2027 Q1'] }), '2027 Q1'), true)   // a carry-over is tied to both
+})
+
+test('a planned, dated project tied to next quarter shows in that view and not in the live one', () => {
+  const next = R.makeQuarter(Q4.qEnd)
+  const p = proj({ state: 'planned', start: '2027-01-12', target: '2027-02-20', initiatives: ['2027 Q1'] })
+  assert.deepEqual(R.ruleMisses(p, next), [])
+  assert.deepEqual(R.ruleMisses(p, Q4), ['Not in the 2026 Q4 initiative'])
+})
+
 test('running logs are exempt: they are ongoing and have no dates', () => {
   assert.deepEqual(R.ruleMisses(proj({ kind: 'bucket', state: 'planned', start: '', target: '', initiatives: [] }), Q4), [])
 })

@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { pageAccessFor } from '../lib/pageAccess'
 import { useRoadmap } from '../lib/roadmap/useRoadmap'
 import type { Doc, SnapMeta } from '../lib/roadmap/logic'
-import { allProj, buildChunks, candidates, fmt, fmtDT, makeQuarter, prevQid, qLabelOf, qidOf, snapshotQuarter, viewFromSnapshot } from '../lib/roadmap/logic'
+import { allProj, buildChunks, candidates, fmt, fmtDT, makeQuarter, prevQid, qLabelOf, qidOf, quarterHasProjects, snapshotQuarter, viewFromSnapshot } from '../lib/roadmap/logic'
 import type { Ctx, DrawerState, TabKey } from './roadmap/ui'
 import { saveErr, boardProjects } from './roadmap/helpers'
 import OverviewTab from './roadmap/OverviewTab'
@@ -46,7 +46,7 @@ export default function Roadmap() {
 
   // Past quarters: load the full snapshot only when someone opens it.
   useEffect(() => {
-    if (viewQ === 'live') return
+    if (viewQ === 'live' || viewQ === 'next') return
     let off = false
     getSnapshot(viewQ).then(d => { if (off) return; if (d) setSnapDoc(d); else setViewQ('live') })
     return () => { off = true }
@@ -65,9 +65,16 @@ export default function Roadmap() {
   }, [])
 
   const liveQ = useMemo(() => makeQuarter(new Date()), [])
-  const isLive = viewQ === 'live' || !snapDoc
+  // Next quarter: today's live data read against next quarter's window and initiative (e.g. "2027 Q1"). Offered only once
+  // a project in Linear is tied to that initiative. "Today" stays the real today so statuses are judged against now.
+  const nextQ = useMemo(() => ({ ...makeQuarter(liveQ.qEnd), today: liveQ.today }), [liveQ])
+  const hasNext = useMemo(() => quarterHasProjects(live, nextQ.qName), [live, nextQ])
+  const isNext = viewQ === 'next' && hasNext
+  useEffect(() => { if (viewQ === 'next' && !hasNext) setViewQ('live') }, [viewQ, hasNext])
+
+  const isLive = viewQ === 'live' || viewQ === 'next' || !snapDoc
   const v = useMemo(() => (isLive ? live : viewFromSnapshot(snapDoc as Doc, live.news)), [isLive, live, snapDoc])
-  const q = useMemo(() => (isLive ? liveQ : snapshotQuarter(snapDoc as Doc)), [isLive, liveQ, snapDoc])
+  const q = useMemo(() => (isNext ? nextQ : isLive ? liveQ : snapshotQuarter(snapDoc as Doc)), [isNext, nextQ, isLive, liveQ, snapDoc])
   const P = useMemo(() => allProj(v, q), [v, q])
   const C = useMemo(() => buildChunks(v, q, P), [v, q, P])
 
@@ -77,7 +84,7 @@ export default function Roadmap() {
 
   const ctx: Ctx = {
     v, q, P, C, isLive, editing, writer, toast, goTab, boardChunk, setBoardChunk,
-    canEdit: isLive && access.canEdit, realCanEdit: access.canEdit,
+    canEdit: isLive && !isNext && access.canEdit, realCanEdit: access.canEdit,
     open: d => setDrawer(d), closeDrawer: () => setDrawer(null),
   }
 
@@ -164,11 +171,15 @@ export default function Roadmap() {
           <p className="rm-sub">ELT view of what we're building, from Linear. Visible only to people you've given access.</p>
           <div className="rm-qpick" ref={menuRef}>
             <button type="button" className="rm-qbtn" aria-haspopup="true" aria-expanded={menuOpen} onClick={() => setMenuOpen(o => !o)}>
-              {q.qLabel}{!isLive && ' · snapshot'} <ChevronDown size={14} strokeWidth={1.5} />
+              {q.qLabel}{!isLive && ' · snapshot'}{isNext && ' · next quarter'} <ChevronDown size={14} strokeWidth={1.5} />
             </button>
             {menuOpen && (
               <div className="rm-qmenu">
-                <button type="button" className="rm-qopt" aria-current={isLive} onClick={() => { setViewQ('live'); setMenuOpen(false); setDrawer(null) }}><span>{qLabelOf(liveQid)}</span><small>Live</small></button>
+                {hasNext && <>
+                  <button type="button" className="rm-qopt" aria-current={isNext} onClick={() => { setViewQ('next'); setMenuOpen(false); setDrawer(null) }}><span>{nextQ.qLabel}</span><small>Next quarter · from Linear</small></button>
+                  <div className="rm-qsep" />
+                </>}
+                <button type="button" className="rm-qopt" aria-current={isLive && !isNext} onClick={() => { setViewQ('live'); setMenuOpen(false); setDrawer(null) }}><span>{qLabelOf(liveQid)}</span><small>Live</small></button>
                 {sortedSnaps.length > 0 && <div className="rm-qsep" />}
                 {sortedSnaps.map(s => (
                   <button key={s.id} type="button" className="rm-qopt" aria-current={viewQ === s.id} onClick={() => { setSnapDoc(null); setViewQ(s.id); setMenuOpen(false); setDrawer(null) }}>
@@ -177,7 +188,7 @@ export default function Roadmap() {
                   </button>
                 ))}
                 {!sortedSnaps.length && <div className="rm-qnote">Past quarters appear here once they close. Each one is saved as a read-only snapshot on the last day of the quarter.</div>}
-                {access.canEdit && isLive && <>
+                {access.canEdit && isLive && !isNext && <>
                   <div className="rm-qsep" />
                   <button type="button" className="rm-qact" onClick={() => takeSnapshot('checkpoint')}>Save a checkpoint of {qLabelOf(liveQid)} now</button>
                   {!hasFinalPrev && <button type="button" className="rm-qact" onClick={() => takeSnapshot('final-prev')}>Save the final {qLabelOf(prevQid(new Date()))} snapshot from current data</button>}
@@ -190,7 +201,7 @@ export default function Roadmap() {
           <button type="button" className={`rm-fresh ${pill.cls}`} title="Where this data comes from" onClick={() => { setAboutOpen(true); setTimeout(() => document.getElementById('rm-about')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0) }}>
             <i />{pill.text}
           </button>
-          {access.canEdit && <button type="button" className="rm-btn rm-btn--ghost rm-btn--sm rm-btn--toggle" aria-pressed={editing} onClick={() => setEditing(e => !e)}>Edit</button>}
+          {access.canEdit && !isNext && <button type="button" className="rm-btn rm-btn--ghost rm-btn--sm rm-btn--toggle" aria-pressed={editing} onClick={() => setEditing(e => !e)}>Edit</button>}
         </div>
       </div>
 
@@ -217,10 +228,16 @@ export default function Roadmap() {
           <button type="button" className="rm-btn rm-btn--ghost rm-btn--sm" onClick={() => setViewQ('live')}>Back to {qLabelOf(liveQid)}</button>
         </div>
       )}
-      {viewQ !== 'live' && !snapDoc && <div className="rm-state">Loading {qLabelOf(snapshots.find(s => s.id === viewQ)?.quarter)}…</div>}
+      {isNext && (
+        <div className="rm-snapbar">
+          <span>You're looking at <b>{nextQ.qLabel}</b>, next quarter, as it is planned in Linear today. Read-only: change it in Linear and the next sync picks it up.</span>
+          <button type="button" className="rm-btn rm-btn--ghost rm-btn--sm" onClick={() => setViewQ('live')}>Back to {qLabelOf(liveQid)}</button>
+        </div>
+      )}
+      {viewQ !== 'live' && viewQ !== 'next' && !snapDoc && <div className="rm-state">Loading {qLabelOf(snapshots.find(s => s.id === viewQ)?.quarter)}…</div>}
       {alert}
 
-      {(viewQ === 'live' || snapDoc) && <>
+      {(viewQ === 'live' || isNext || snapDoc) && <>
         {tab === 'overview' && <OverviewTab ctx={ctx} snap={isLive ? null : snapDoc} />}
         {tab === 'board' && <BoardTab ctx={ctx} />}
         {tab === 'next' && <FutureFocusTab ctx={ctx} />}

@@ -168,9 +168,15 @@ export function ruleMisses(p: Doc, q: Pick<Quarter, 'qName'>): string[] {
   if (st !== 'started' && st !== 'planned' && st !== 'completed') out.push(`Status is ${STATE_LABEL[st] || st || 'unknown'}, not Planned, In progress, In testing or Completed`)
   const noStart = !String(p.start || '').trim(), noTarget = !String(p.target || '').trim()
   if (noStart || noTarget) out.push(noStart && noTarget ? 'No start or target date' : noStart ? 'No start date' : 'No target date')
-  if (!(p.initiatives || []).some((n: string) => normQ(n) === normQ(q.qName))) out.push(`Not in the ${q.qName} initiative`)
+  if (!tiedToQuarter(p, q.qName)) out.push(`Not in the ${q.qName} initiative`)
   return out
 }
+
+/** True when the project is tied to the quarter's Linear initiative (for example "2027 Q1"), matched loosely on spacing and case. */
+export const tiedToQuarter = (p: Doc, qName: string): boolean => (p.initiatives || []).some((n: string) => normQ(n) === normQ(qName))
+
+/** Whether any synced project is tied to that quarter's initiative. Decides whether the Next quarter option appears. */
+export const quarterHasProjects = (v: ViewData, qName: string): boolean => [...v.linear.values()].some(p => tiedToQuarter(p, qName))
 
 /**
  * Why a synced project is kept off the page, or '' when it shows.
