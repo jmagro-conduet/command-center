@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { Candidate } from '../../lib/roadmap/logic'
 import { ALIGN, CONF, IMPACT, candidates, fmt } from '../../lib/roadmap/logic'
-import { capacityOf, effortAbove } from '../../lib/roadmap/intake'
+import type { Intake } from '../../lib/roadmap/intake'
+import { briefBlocker, capacityOf, effortAbove } from '../../lib/roadmap/intake'
 import type { Ctx } from './ui'
 import { saveErr } from './helpers'
 import { IdeaModal } from './IdeaForm'
@@ -87,7 +88,13 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
         <td className="num">{num(c, 'effort', '0.5')}</td>
         <td className="num">{c.score != null ? <span className="rm-score">{c.score.toFixed(1)}</span> : c.must ? <span className="rm-muted">–</span> : <span className="rm-chip plain">Not scored</span>}</td>
         <td className="num"><span className="rm-rowbtns">
-          {c.ref.type === 'item' && <button type="button" className="rm-mbtn" onClick={() => setBriefId(c.key)} aria-label={`One-page brief for ${c.title}`}>Brief</button>}
+          {c.ref.type === 'item' && (() => {
+            // A brief is only offered once the submission is complete, so the team never reads a half-filled page.
+            const why = briefBlocker(v.items.get(c.ref.id)?.intake as Partial<Intake> | null | undefined)
+            return why
+              ? <span title={why}><button type="button" className="rm-mbtn" disabled aria-label={`Brief for ${c.title} is not available. ${why}`}>Brief</button></span>
+              : <button type="button" className="rm-mbtn" onClick={() => setBriefId(c.key)} aria-label={`One-page brief for ${c.title}`}>Brief</button>
+          })()}
           {ctx.canEdit && <button type="button" className="rm-mbtn" onClick={() => ctx.open({ kind: 'cand', id: c.key })}>{c.score != null || c.must ? 'Edit' : 'Score'}</button>}
         </span></td>
       </tr>)

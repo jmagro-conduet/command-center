@@ -129,6 +129,14 @@ export interface Brief { title: string; meta: string; sections: BriefSection[]; 
 const has = (v: unknown) => clean(v) !== ''
 const numOrNull = (v: unknown) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v))
 
+/** Empty when a brief can be made, otherwise the reason it can't. A brief is only worth the team's time once the submission is in a decent place. */
+export function briefBlocker(f: Partial<Intake> | null | undefined): string {
+  const n = missingIntake(f).length
+  if (n === 0) return ''
+  if (n === missingIntake(null).length) return 'No submission details yet. Add them to unlock the brief.'
+  return `${n} submission detail${n === 1 ? ' is' : 's are'} still missing. Complete them to unlock the brief.`
+}
+
 export function buildBrief(i: BriefInput): Brief {
   const n = i.intake || {}
   const r = i.rice || {}

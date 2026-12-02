@@ -416,6 +416,7 @@
 
 /* One-page brief (Future Focus > Brief) */
 .rm-rowbtns { display: inline-flex; gap: 6px; }
+.rm-mbtn:disabled { opacity: 0.4; cursor: not-allowed; background: #fff; }
 .rm-brief section { margin-top: 14px; }
 .rm-brief h1 { font-family: var(--font-display); font-size: 22px; font-weight: 600; margin: 0; }
 .rm-brief h3 { font-size: 11px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: #323232; margin: 0 0 4px; }

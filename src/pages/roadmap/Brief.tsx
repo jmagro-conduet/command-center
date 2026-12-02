@@ -1,8 +1,8 @@
 import { createPortal } from 'react-dom'
 import { useMemo } from 'react'
 import { ALIGN, HOR, IMPACT, TRACKS, candidates, fmt } from '../../lib/roadmap/logic'
-import type { Brief } from '../../lib/roadmap/intake'
-import { ASKER_TYPES, IMPACT_LEVELS, IMPACT_LEVERS, buildBrief, briefText } from '../../lib/roadmap/intake'
+import type { Brief, Intake } from '../../lib/roadmap/intake'
+import { ASKER_TYPES, IMPACT_LEVELS, IMPACT_LEVERS, briefBlocker, buildBrief, briefText } from '../../lib/roadmap/intake'
 import type { Ctx } from './ui'
 import { Modal } from './ui'
 
@@ -50,7 +50,8 @@ export function BriefModal({ ctx, id, onClose }: { ctx: Ctx; id: string; onClose
       rice: r, score: c.score, rank: idx + 1, total: all.length,
     })
   }, [c, it, idx, all])
-  if (!c || !it || !b) return null
+  // Same gate as the button: no brief until the submission is complete.
+  if (!c || !it || !b || briefBlocker(it.intake as Partial<Intake> | null | undefined)) return null
 
   const copy = async () => {
     try { await navigator.clipboard.writeText(briefText(b)); ctx.toast('Brief copied') } catch { ctx.toast("Couldn't copy. Use Print or save as PDF.") }

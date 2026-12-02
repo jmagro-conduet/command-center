@@ -89,6 +89,15 @@ test('operators affected is optional, reads as scope plus names, and shows in th
   assert.deepEqual(b.sections[0].rows.slice(0, 2), [['Felt by', 'Players'], ['Operators', 'All operators']])
 })
 
+test('a brief is only allowed once every required submission detail is in', () => {
+  assert.equal(I.briefBlocker(full()), '')
+  assert.equal(I.briefBlocker({ ...full(), opsScope: '', opsWho: '' }), '')              // optional fields never block
+  assert.match(I.briefBlocker({ ...full(), evidence: '' }), /^1 submission detail is still missing/)
+  assert.match(I.briefBlocker({ ...full(), evidence: '', track: '' }), /^2 submission details are still missing/)
+  assert.match(I.briefBlocker(null), /^No submission details yet/)
+  assert.match(I.briefBlocker(I.emptyIntake()), /^\d+ submission details are still missing/)
+})
+
 test('brief: lists what is still open - missing submission fields and unset RICE inputs', () => {
   const b = I.buildBrief(briefIn({ intake: { ...full(), evidence: '', track: '' }, rice: { reach: 3 }, score: null, rank: null }))
   assert.equal(b.open.length, 2)
