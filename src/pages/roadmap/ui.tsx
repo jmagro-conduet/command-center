@@ -1,35 +1,33 @@
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
-import type { Chunk, Proj, Quarter, StatusKey, ViewData } from '../../lib/roadmap/logic'
+import type { Proj, Quarter, Row, StatusKey, ViewData } from '../../lib/roadmap/logic'
 import { STATUS } from '../../lib/roadmap/logic'
 import type { Writer } from '../../lib/roadmap/useRoadmap'
 
 export type TabKey = 'overview' | 'board' | 'next' | 'news'
 export type DrawerState =
-  | { kind: 'chunk' | 'project' | 'cand' | 'news'; id: string }
+  | { kind: 'group' | 'project' | 'cand' | 'news'; id: string }
   | null
 
 // Everything a tab or drawer needs, built once per render in Roadmap.tsx.
 export interface Ctx {
   v: ViewData
   q: Quarter
-  P: Proj[]
-  C: Chunk[]
+  P: Proj[]              // the projects in the initiative being viewed, and nothing else
+  rows: Row[]            // those projects as Roadmap rows, with obvious families nested
+  initiative: string     // the Linear initiative being viewed (for a snapshot, that quarter's name)
   canEdit: boolean       // false in snapshot views
   realCanEdit: boolean   // the user's true permission
   editing: boolean       // Edit toggle on (inline controls)
   isLive: boolean
-  /** Which quarter is being viewed: the live one, the one after it (read from Linear), or a saved past snapshot. */
-  qKind: 'live' | 'next' | 'past'
+  isCurrent: boolean     // the live view of the quarter we are in: sprint and effort only mean something here
+  counts: boolean        // issue counts (progress bars) are the live quarter's, so they only show for it and for a snapshot of one
   writer: Writer
   toast: (msg: string) => void
   open: (d: NonNullable<DrawerState>) => void
   closeDrawer: () => void
   goTab: (t: TabKey) => void
-  boardChunk: string
-  setBoardChunk: (id: string) => void
 }
-
 export const StatusChip = ({ s }: { s: StatusKey }) => <span className={`rm-st rm-st-${s}`}>{STATUS[s]}</span>
 
 export function Modal({ eyebrow, title, onClose, children }: { eyebrow?: string; title: string; onClose: () => void; children: ReactNode }) {

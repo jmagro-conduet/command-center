@@ -31,7 +31,7 @@ function BriefPage({ b, showTitle }: { b: Brief; showTitle?: boolean }) {
 }
 
 export function BriefModal({ ctx, id, onClose }: { ctx: Ctx; id: string; onClose: () => void }) {
-  const all = useMemo(() => candidates(ctx.v, ctx.P), [ctx.v, ctx.P])
+  const all = useMemo(() => candidates(ctx.v), [ctx.v, ctx.P])
   const idx = all.findIndex(x => x.key === id)
   const c = all[idx]
   const it = c && c.ref.type === 'item' ? ctx.v.items.get(c.ref.id) : null

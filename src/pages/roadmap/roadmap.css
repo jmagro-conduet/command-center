@@ -409,9 +409,6 @@
 .rm-cwrow .cwnum { font-size: 12px; color: #323232; }
 @media (max-width: 640px) { .rm-cwrow { grid-template-columns: 1fr; gap: 4px; } }
 
-/* Page-versus-Linear check line */
-.rm-qcheck { margin: -4px 0 12px; font-size: 13px; color: #323232; }
-.rm-qcheck b { color: #000; font-weight: 600; }
 
 /* Confirm-before-destructive modal, delete row, hidden-projects list */
 .rm-overlay--top { z-index: 1100; }
@@ -423,9 +420,6 @@
 .rm-modal .rm-btn.rm-btn--delete:hover { opacity: 1; background: var(--danger-dark); }
 .rm-modal .rm-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .rm-delrow { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(0,0,0,0.09); display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12px; color: #323232; }
-.rm-hidden-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
-.rm-hidden-list li { display: flex; gap: 12px; align-items: center; justify-content: space-between; background: #fff; border: 1.5px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: 13px; }
-.rm-hidden-list small { display: block; color: #323232; font-size: 12px; }
 
 /* Who feels it toggle + operator hint (idea intake) */
 .rm-whofeels { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 12px; color: #323232; }
@@ -459,3 +453,12 @@
   .rm-brief-print .rm-brief-open { break-inside: avoid; }
   @page { margin: 16mm; }
 }
+
+/* Initiative menu: one row per added initiative, and the picker for adding one from Linear */
+.rm-qrow { display: flex; align-items: center; }
+.rm-qrow .rm-qopt { flex: 1; }
+.rm-qx { border: 0; background: transparent; cursor: pointer; font-size: 16px; line-height: 1; padding: 6px 10px; color: #323232; border-radius: 8px; }
+.rm-qx:hover { background: var(--wash); }
+.rm-picklist { display: grid; gap: 6px; margin-top: 14px; }
+.rm-pick { text-align: left; border: 1.5px solid var(--line-2); background: #fff; border-radius: 10px; padding: 10px 14px; font-size: 14px; font-weight: 500; cursor: pointer; font-family: var(--font-body); }
+.rm-pick:hover { background: var(--wash); }

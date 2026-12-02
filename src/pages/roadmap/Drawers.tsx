@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Doc } from '../../lib/roadmap/logic'
 import {
-  ALIGN, CONF, HOR, anyProj, hiddenReason, ruleMisses, IMPACT, STATUS, TEAMS, TRACKS, WORST, candidates, chunkList, fmt, riceScore, safeUrl,
+  ALIGN, CONF, HOR, IMPACT, TEAMS, TEAM_ORDER, TRACKS, WORST, candidates, fmt, riceScore, safeUrl, statusName,
 } from '../../lib/roadmap/logic'
 import type { Ctx, DrawerState } from './ui'
 import { ConfirmModal, ExtLink, Modal, StatusChip } from './ui'
@@ -14,139 +14,64 @@ import { ASKER_TYPES, IMPACT_LEVELS, IMPACT_LEVERS, cleanIntake, emptyIntake, jt
 const nowIso = () => new Date().toISOString()
 const krAll = (ctx: Ctx): Doc[] => ((ctx.v.meta && ctx.v.meta.objectives) || []).flatMap((o: Doc) => (o.krs || []).map((k: Doc) => Object.assign({ obj: o.name }, k)))
 
-// ---------- piece of work ----------
-function ChunkDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
-  const c = ctx.C.find(x => x.id === id)
-  const [name, setName] = useState(c?.name || '')
-  const [plain, setPlain] = useState(c?.plain || '')
-  const [ms, setMs] = useState<string>(c?.manualStatus || '')
-  const [why, setWhy] = useState(c?.manualWhy || '')
-  const [krs, setKrs] = useState<string[]>(c?.krs || [])
-  if (!c) return null
-  const { v } = ctx
-  const isI = c.kind === 'initiative'
-  const tot = c.done + c.open, pct = tot ? Math.round(c.done / tot * 100) : 0
-  const all = krAll(ctx)
-  const lo = v.sync && v.sync.lightsOn
-  const editable = ctx.canEdit && c.id !== 'c-other'
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault()
-    const mAt = ms ? (ms === c!.manualStatus ? (c!.manualAt || nowIso()) : nowIso()) : ''
-    try {
-      if (isI) {
-        await ctx.writer.set('overrides', 'init-' + c!.lid, { plain: plain.trim(), krs, manualStatus: ms, manualWhy: ms ? why.trim() : '', manualAt: mAt, updatedAt: nowIso() })
-      } else {
-        if (!name.trim()) return
-        await ctx.writer.update('chunks', c!.id, { name: name.trim(), plain: plain.trim(), krs, manualStatus: ms, manualWhy: ms ? why.trim() : '', manualAt: mAt, updatedAt: nowIso() })
-      }
-      ctx.closeDrawer(); ctx.toast('Saved')
-    } catch (err) { ctx.toast(saveErr(err)) }
-  }
-
+// ---------- projects that share a name ----------
+function GroupDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
+  const g = ctx.rows.find(x => x.id === id && x.kind === 'group')
+  if (!g) return null
+  const teams = TEAM_ORDER.filter(t => t !== 'none' && g.members.some(p => p.team === t))
+  const tot = g.done + g.open, pct = tot ? Math.round(g.done / tot * 100) : 0
   return (
-    <Modal eyebrow={(isI ? (c.depth ? 'Sub-initiative' : 'Initiative') + ' in Linear' : 'Piece of work') + (TRACKS[c.track] ? ' · mostly ' + TRACKS[c.track].t + ' ' + TRACKS[c.track].n : '')} title={c.name} onClose={ctx.closeDrawer}>
-      {c.plain && <p style={{ margin: '10px 0 0', color: '#323232', fontSize: 14 }}>{c.plain}</p>}
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}><StatusChip s={c.status} /></div>
-      <div className="rm-why"><small>Why this status</small>{c.why}
-        {tot > 0 && c.status !== 'ongoing' && ctx.qKind !== 'next' && <>
-          <div className="rm-prog" aria-label={`${pct}% of issues closed`}><i style={{ width: pct + '%' }} /></div>
-          <div style={{ fontSize: 12, color: '#323232', marginTop: 4 }}>{c.done} closed · {c.inProgress} in progress{c.blocked ? ` · ${c.blocked} blocked` : ''} · {c.open - c.inProgress - c.blocked} to do, across its open projects</div>
-        </>}
-      </div>
+    <Modal eyebrow={`${g.members.length} projects in ${ctx.initiative}` + (TRACKS[g.track] ? ' · mostly ' + TRACKS[g.track].t + ' ' + TRACKS[g.track].n : '')} title={g.name} onClose={ctx.closeDrawer}>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}><StatusChip s={g.status} /></div>
+      {tot > 0 && ctx.counts && <div className="rm-why"><small>Issues across these projects</small>
+        <div className="rm-prog" aria-label={`${pct}% of issues closed`}><i style={{ width: pct + '%' }} /></div>
+        <div style={{ fontSize: 12, color: '#323232', marginTop: 4 }}>{g.done} closed · {g.open} open</div>
+      </div>}
       <dl className="rm-facts">
-        <dt>Who</dt><dd>{c.teams.map(t => TEAMS[t]).join(' + ') || 'No team yet'}</dd>
-        <dt>Dates</dt><dd>{c.start ? 'From ' + fmt(c.start) : 'No start date'} · {c.target ? 'target ' + fmt(c.target) : 'no target date'}</dd>
-        <dt>Goals</dt><dd>{c.krs.length
-          ? c.krs.map(kid => { const k = all.find(x => x.id === kid); return k ? <span key={kid} className="rm-chip plain" style={{ marginRight: 4 }}>{kid} · {k.text}</span> : null })
-          : <span style={{ color: '#b45309' }}>Not linked to a key result</span>}</dd>
-        {isI && c.owner && <><dt>Owner</dt><dd>{c.owner}</dd></>}
-        <dt>Source</dt><dd>{isI ? <>Linear initiative{safeUrl(c.url) && <> · <ExtLink href={c.url}>Open in Linear ↗</ExtLink></>}</>
-          : c.id === 'c-klo' && lo ? 'Bug and Tech Debt labels in Linear, plus any running-log projects' : 'Grouped in this dashboard until this work has a goal initiative in Linear'}</dd>
+        <dt>Who</dt><dd>{teams.map(t => TEAMS[t]).join(' + ') || 'No team yet'}</dd>
+        <dt>Dates</dt><dd>{g.start ? 'From ' + fmt(g.start) : 'No start date'} · {g.target ? 'target ' + fmt(g.target) : 'no target date'}</dd>
       </dl>
-      {c.milestones.length > 0 && <ul className="rm-kids">{c.milestones.map((m, i) =>
-        <li key={i}><span>{(+(m.progress || 0)) >= 100 ? '✓' : '◇'} {m.name} <span style={{ color: '#323232' }}>· {m.project}</span></span>
-          <span style={{ color: '#323232' }}>{m.target ? fmt(m.target) + ' · ' : ''}{+(m.progress || 0)}%</span></li>)}</ul>}
       <ul className="rm-kids">
-        {c.kids.slice().sort((a, b) => WORST.indexOf(a.status) - WORST.indexOf(b.status)).map(p =>
+        {g.members.slice().sort((a, b) => WORST.indexOf(a.status) - WORST.indexOf(b.status)).map(p =>
           <li key={p.id}><button type="button" onClick={() => ctx.open({ kind: 'project', id: p.id })}>{p.name}</button><StatusChip s={p.status} /></li>)}
-        {!c.kids.length && <li style={{ color: '#323232' }}>No Linear projects yet</li>}
       </ul>
       <div className="rm-actions" style={{ marginTop: 14 }}>
-        <button type="button" className="rm-btn rm-btn--ghost" onClick={() => { ctx.setBoardChunk(c.id); ctx.closeDrawer(); ctx.goTab('board') }}>See these projects on the Board</button>
+        <button type="button" className="rm-btn rm-btn--ghost" onClick={() => { ctx.closeDrawer(); ctx.goTab('board') }}>See them on the Board</button>
       </div>
-      {editable && (
-        <form className="rm-form" onSubmit={save} noValidate>
-          {isI
-            ? <p className="full" style={{ margin: 0, fontSize: 12, color: '#323232' }}>The name, owner and projects come from Linear. The plain-language line, goal links and status set by hand are kept here.</p>
-            : <label className="full">Name<input value={name} onChange={e => setName(e.target.value)} /></label>}
-          <label className="full">In plain terms<textarea style={{ minHeight: 60 }} value={plain} onChange={e => setPlain(e.target.value)} /></label>
-          <label>Status<select value={ms} onChange={e => setMs(e.target.value)}>
-            <option value="">From Linear ({STATUS[c.auto] || ''})</option>
-            {['on', 'risk', 'off'].map(k => <option key={k} value={k}>{STATUS[k]} (set by hand)</option>)}
-          </select></label>
-          <label>Why, if set by hand<input value={why} onChange={e => setWhy(e.target.value)} placeholder="One line the ELT will read" /></label>
-          <div className="full"><span style={{ fontSize: 12, color: '#323232' }}>Key results this work moves</span>
-            <div className="rm-checks">{all.map(k => <label key={k.id}><input type="checkbox" checked={krs.includes(k.id)}
-              onChange={e => setKrs(s => e.target.checked ? [...s, k.id] : s.filter(x => x !== k.id))} />{k.id}</label>)}</div></div>
-          <div className="full rm-actions"><button type="button" className="rm-btn rm-btn--ghost" onClick={ctx.closeDrawer}>Cancel</button><button type="submit" className="rm-btn">Save</button></div>
-        </form>
-      )}
     </Modal>
   )
 }
 
 // ---------- Linear project ----------
 function ProjectDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
-  // A project the Roadmap and Board keep off (not in the quarter initiative, no dates, Backlog...) can still be opened from the
-  // sprint card; the drawer then says why it is not on them.
-  const onPage = ctx.P.find(x => x.id === id)
-  const r = onPage || anyProj(ctx.v, ctx.q, id)
-  const whyOff = !onPage && r ? (hiddenReason(r, ctx.v.overrides.get(r.id), ctx.q) === 'hand' ? ['Hidden by hand'] : ruleMisses(r, ctx.q)) : []
+  const r = ctx.P.find(x => x.id === id)
   const [team, setTeam] = useState(r?.team || 'none')
-  const [to, setTo] = useState(r?.chunk || '')
-  const [confirmHide, setConfirmHide] = useState(false)
-  const [busy, setBusy] = useState(false)
   if (!r) return null
-  const t = TRACKS[r.track], ch = ctx.C.find(c => c.id === r.chunk)
+  const t = TRACKS[r.track]
   const total = (+r.done || 0) + (+r.open || 0), pct = total ? Math.round((+r.done || 0) / total * 100) : 0
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
     try {
-      // merge, not replace: the same overrides doc also carries the hidden / shown flags
       if (team !== r!.team) await ctx.writer.update('overrides', r!.id, { team, updatedAt: nowIso() })
-      if (to !== r!.chunk && to !== 'c-other' && /^c-/.test(to)) {
-        for (const c of chunkList(ctx.v)) {
-          const has = (c.projects || []).includes(r!.id)
-          if (c.id === to && !has) await ctx.writer.update('chunks', c.id, { projects: (c.projects || []).concat(r!.id) })
-          if (c.id !== to && has) await ctx.writer.update('chunks', c.id, { projects: c.projects.filter((x: string) => x !== r!.id) })
-        }
-      }
       ctx.closeDrawer(); ctx.toast('Saved')
     } catch (err) { ctx.toast(saveErr(err)) }
-  }
-  async function hide() {
-    setBusy(true)
-    try { await ctx.writer.update('overrides', r!.id, { hidden: true, hiddenAt: nowIso() }); ctx.closeDrawer(); ctx.toast('Hidden. Restore it from the Hidden projects list.') }
-    catch (err) { ctx.toast(saveErr(err, "Couldn't hide it. Try again.")); setBusy(false); setConfirmHide(false) }
   }
 
   return (
     <Modal eyebrow={r.id + (t ? ' · ' + t.t + ' ' + t.n : '')} title={r.name} onClose={ctx.closeDrawer}>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
         <StatusChip s={r.status} />
+        <span className="rm-chip plain">{statusName(r)} in Linear</span>
         {r.trackFrom !== 'linear' && r.kind !== 'bucket' && <span className="rm-chip sug">Track suggested: add the {t ? t.t + ' ' + t.n : 'track'} label in Linear</span>}
       </div>
-      {!onPage && <div className="rm-alert" role="status"><div><strong>Not on the Roadmap or Board</strong>{whyOff.join(' · ') || 'Hidden.'}. Fix it in Linear and the next sync brings it in.</div></div>}
       <div className="rm-why"><small>Why this status</small>{r.why}
-        {total > 0 && ctx.qKind !== 'next' && <>
+        {total > 0 && ctx.counts && <>
           <div className="rm-prog" aria-label={`${pct}% of issues closed`}><i style={{ width: pct + '%' }} /></div>
           <div style={{ fontSize: 12, color: '#323232', marginTop: 4 }}>{+r.done || 0} closed · {+r.inProgress || 0} in progress{+r.blocked ? ` · ${+r.blocked} blocked` : ''} · {(+r.open || 0) - (+r.inProgress || 0) - (+r.blocked || 0)} to do</div>
         </>}
       </div>
       <dl className="rm-facts">
-        <dt>Part of</dt><dd>{ch ? <button type="button" className="rm-lk" onClick={() => ctx.open({ kind: 'chunk', id: ch.id })}>{ch.name}</button> : 'Other work'}</dd>
         <dt>Team</dt><dd>{TEAMS[r.team] || 'Not assigned'} <span style={{ color: '#323232' }}>· {r.teamFrom === 'set' ? 'set in this dashboard' : r.teamFrom === 'assignees' ? 'from issue assignees' : r.teamFrom === 'lead' ? 'from project lead' : 'no one assigned'}</span></dd>
         {r.lead && <><dt>Lead in Linear</dt><dd>{r.lead}</dd></>}
         <dt>Dates</dt><dd>{r.start ? 'Start ' + fmt(r.start) : 'No start date'} · {r.target ? 'target ' + fmt(r.target) : 'no target date'}{r.completedAt ? ' · closed ' + fmt(r.completedAt) : ''}{r.canceledAt ? ' · cancelled ' + fmt(r.canceledAt) : ''}</dd>
@@ -156,37 +81,19 @@ function ProjectDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
       {(r.milestones || []).length > 0 && <ul className="rm-kids">{r.milestones.map((m: Doc, i: number) =>
         <li key={i}><span>{(+m.progress || 0) >= 100 ? '✓' : '◇'} {m.name}</span><span style={{ color: '#323232' }}>{m.target ? fmt(m.target) + ' · ' : ''}{+m.progress || 0}%</span></li>)}</ul>}
       {!r.target && !['done', 'canceled'].includes(r.status) && <p style={{ fontSize: 12, color: '#323232', margin: '12px 0 0' }}>Projects should have an end date. If this is ongoing work, it's better as a label or a saved view in Linear.</p>}
-      {ctx.canEdit && onPage && (
+      {ctx.canEdit && (
         <form className="rm-form" onSubmit={save} noValidate>
           <label>Delivery team<select value={team} onChange={e => setTeam(e.target.value)}>{Object.entries(TEAMS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-          {r.initiative
-            ? <p style={{ margin: 0, fontSize: 12, color: '#323232', alignSelf: 'end' }}>Its goal is set by its initiative in Linear.</p>
-            : <label>Piece of work<select value={to} onChange={e => setTo(e.target.value)}>
-              {ctx.C.filter(c => c.id !== 'c-other' && c.kind === 'chunk').map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-              {r.chunk === 'c-other' && <option value="c-other">Other work</option>}
-            </select></label>}
-          <p className="full" style={{ margin: 0, fontSize: 12, color: '#323232' }}>Dates, status and track come from Linear. Change them there and the next daily sync picks them up.</p>
+          <p className="full" style={{ margin: 0, fontSize: 12, color: '#323232' }}>Dates, status and track come from Linear. Change them there and the next sync picks them up.</p>
           <div className="full rm-actions"><button type="button" className="rm-btn rm-btn--ghost" onClick={ctx.closeDrawer}>Cancel</button><button type="submit" className="rm-btn">Save</button></div>
         </form>
-      )}
-      {ctx.canEdit && onPage && (
-        <div className="rm-delrow">
-          <span>Wrongly pulled in from Linear? Hide it here. It stays in Linear and you can restore it any time.</span>
-          <button type="button" className="rm-btn rm-btn--danger" onClick={() => setConfirmHide(true)}>Hide from the roadmap</button>
-        </div>
-      )}
-      {confirmHide && (
-        <ConfirmModal title="Hide this project?" confirmLabel="Hide project" busy={busy} onConfirm={hide} onClose={() => setConfirmHide(false)}>
-          <p style={{ margin: 0 }}><b>{r.name}</b> will disappear from the Roadmap and Board. It is not deleted in Linear, and the daily sync will not bring it back. Restore it any time from the Hidden projects list at the bottom of the page.</p>
-        </ConfirmModal>
       )}
     </Modal>
   )
 }
-
 // ---------- Future Focus candidate ----------
 function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
-  const c = candidates(ctx.v, ctx.P).find(x => x.key === id)
+  const c = candidates(ctx.v).find(x => x.key === id)
   const r: Doc = (c?.r as Doc) || ({} as Doc)
   const it = c && c.ref.type === 'item' ? ctx.v.items.get(c.ref.id) : null
   const s = (k: string) => (r[k] != null ? String(r[k]) : '')
@@ -379,7 +286,7 @@ export default function DrawerHost({ ctx, drawer }: { ctx: Ctx; drawer: DrawerSt
   // key on kind+id so form state resets when one drawer swaps to another
   const k = drawer.kind + ('id' in drawer ? drawer.id : '')
   switch (drawer.kind) {
-    case 'chunk': return <ChunkDrawer key={k} ctx={ctx} id={drawer.id} />
+    case 'group': return <GroupDrawer key={k} ctx={ctx} id={drawer.id} />
     case 'project': return <ProjectDrawer key={k} ctx={ctx} id={drawer.id} />
     case 'cand': return <CandidateDrawer key={k} ctx={ctx} id={drawer.id} />
     case 'news': return <NewsDrawer key={k} ctx={ctx} id={drawer.id} />

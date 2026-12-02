@@ -71,12 +71,12 @@ function buildView(rows: Row[]): ViewData {
       case 'rice': v.rice.set(r.doc_id, doc); break
       case 'items': v.items.set(r.doc_id, doc); break
       case 'news': v.news.set(r.doc_id, doc); break
-      case 'chunks': v.chunkDocs.set(r.doc_id, doc); break
       case 'initiatives': v.initiatives.set(r.doc_id, doc); break
       case 'meta':
         if (r.doc_id === 'overview') v.meta = strip(doc) as Doc
         if (r.doc_id === 'planning') v.planning = strip(doc) as Doc
         if (r.doc_id === 'sprint') v.sprint = strip(doc) as Doc
+        if (r.doc_id === 'views') v.views = Array.isArray(r.data?.initiatives) ? (r.data.initiatives as unknown[]).map(String).filter(Boolean) : null
         break
       case 'sync': if (r.doc_id === 'linear') v.sync = strip(doc) as Doc; break
     }

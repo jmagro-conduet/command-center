@@ -71,7 +71,7 @@ export function bucketIssue(statusName: string, statusType: string): { bucket: B
 export const isBucketProject = (name: string) => /bug ?log|tech debt|improvement log/i.test(name)
 const QRX = /^\d{4}\s*(Q[1-4]|Backlog)$/i
 export const isWindowInitiative = (name: string) => QRX.test(name.trim())
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+export const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 const TRACK_LABELS: [string, string][] = [
   ['inbound cs', 'inbound'], ['core', 'core'], ['gaming ops', 'ops'], ['gamelm growth', 'growth'], ['gamelm expansion', 'expansion'],
@@ -170,9 +170,13 @@ export function countIssues(issues: LIssue[], qStart: string) {
 export function selectProjects(
   all: LProject[], stats: Map<string, IssueStats>, goalInitNames: Set<string>, existingIds: Set<string>,
   idOf: (p: LProject) => string, q: QuarterInfo,
+  // Initiatives someone added as views on the page (normalised names). Every Planned, In Progress, In Testing or Completed project
+  // in one is stored, whatever its dates, so the page can show what is in that initiative in Linear. Backlog and Canceled are not.
+  viewNames: Set<string> = new Set(),
 ): LProject[] {
   const qLabel = q.windowName.split(' ')[1] // "Q4"
   return all.filter(p => {
+    if (['started', 'planned', 'completed'].includes(p.statusType) && p.initiatives.some(i => viewNames.has(norm(i.name)))) return true
     const t = p.statusType
     if (t === 'started' || t === 'planned') return true
     if (t === 'completed') {
@@ -206,7 +210,7 @@ export function buildProjectDoc(p: LProject, id: string, stats: IssueStats | und
   const { team, teamFrom } = teamOfProject(p.lead, s.assignees)
   const leadName = p.lead?.name || p.lead?.email || ''
   return {
-    name: p.name, state: p.statusType, start: p.startDate || '', target: p.targetDate || '',
+    name: p.name, state: p.statusType, statusName: p.statusName, start: p.startDate || '', target: p.targetDate || '',
     createdAt: p.createdAt || '', completedAt: p.completedAt || '', canceledAt: p.canceledAt || '',
     lead: leadName, initiatives: p.initiatives.map(i => i.name), url: p.url,
     done: s.done, open: s.open, inProgress: s.inProgress, blocked: s.blocked,

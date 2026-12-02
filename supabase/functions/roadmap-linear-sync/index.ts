@@ -17,7 +17,7 @@
 import { corsHeaders } from '../_shared/cors.ts'
 import { roadmapDb as db, sameSecret } from '../_shared/roadmap-db.ts'
 import {
-  quarterInfo, countIssues, resolveProjectIds, selectProjects, buildProjectDoc, buildInitiativeDoc, cycleDoc, cycleWork, changedFields,
+  quarterInfo, countIssues, resolveProjectIds, selectProjects, norm, buildProjectDoc, buildInitiativeDoc, cycleDoc, cycleWork, changedFields,
   isWindowInitiative,
 } from './logic.ts'
 import type { LProject, LIssue, LInitiative, LCycle } from './logic.ts'
@@ -120,14 +120,18 @@ Deno.serve(async (req: Request) => {
     const idOf = (p: LProject) => idMatch.get(p.id)!.id
     const projectById = new Map(allProjects.map(p => [p.id, p]))
     const sprintWork = cycleWork(issues, cycle?.number, pid => { const p = projectById.get(pid); return p ? { id: idOf(p), name: p.name } : null })
-    const chosen = selectProjects(allProjects, stats.per, new Set(goalInits.map(i => i.name)), new Set(existingProjects.map(d => d.id)), idOf, q)
+    // The initiatives someone added as views on the page: every project in one is stored, whatever its status or dates.
+    const viewsDoc = await db.get('meta', 'views')
+    const viewNames = new Set<string>((Array.isArray(viewsDoc?.initiatives) ? viewsDoc.initiatives : []).map((n: unknown) => norm(String(n))))
+    const chosen = selectProjects(allProjects, stats.per, new Set(goalInits.map(i => i.name)), new Set(existingProjects.map(d => d.id)), idOf, q, viewNames)
 
     const existingById = new Map(existingProjects.map(d => [d.id, d.data]))
     const projectDocs = chosen.map(p => ({ id: idOf(p), how: idMatch.get(p.id)!.how, data: buildProjectDoc(p, idOf(p), stats.per.get(p.id), existingById.get(idOf(p))) }))
     const keep = new Set(projectDocs.map(d => d.id))
     const staleProjects = existingProjects.filter(d => !keep.has(d.id)).map(d => d.id)
 
-    const initDocs = goalInits.map(i => ({ id: i.identifier || `I-${i.slugId}`, data: buildInitiativeDoc(i) }))
+    // Every initiative in Linear is stored (quarters and goals, finished or not) so the page can offer them when adding a view.
+    const initDocs = inits.filter(i => i.name).map(i => ({ id: i.identifier || `I-${i.slugId}`, data: buildInitiativeDoc(i) }))
     const keepInit = new Set(initDocs.map(d => d.id))
     const staleInits = existingInits.filter(d => !keepInit.has(d.id)).map(d => d.id)
 

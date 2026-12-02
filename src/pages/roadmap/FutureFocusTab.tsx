@@ -21,7 +21,7 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
   const [delKey, setDelKey] = useState<string | null>(null)
   const [delBusy, setDelBusy] = useState(false)
 
-  const all = candidates(v, ctx.P)
+  const all = candidates(v)
   const C = filter === 'active' ? all.filter(c => !c.parked) : filter === 'must' ? all.filter(c => c.must) : filter === 'unscored' ? all.filter(c => c.score == null && !c.must) : all.slice()
   if (sort === 'new') C.sort((a, b) => String(b.added).localeCompare(String(a.added)))
   if (sort === 'old') C.sort((a, b) => String(a.added || '9').localeCompare(String(b.added || '9')))

@@ -4,120 +4,88 @@ import assert from 'node:assert/strict'
 import * as R from './logic.ts'
 
 const Q4 = R.makeQuarter(new Date('2026-12-01T12:00:00'))
-const Q3 = R.makeQuarter(new Date('2026-08-15T12:00:00'))
-const proj = (over = {}) => ({ id: 'P-1', name: 'Thing', state: 'started', kind: 'project', start: '2026-11-01', target: '2026-12-30', initiatives: ['2026 Q4'], url: 'https://linear.app/x', ...over })
+const proj = (over = {}) => ({ id: 'P-1', name: 'Thing', state: 'started', statusName: 'In Progress', kind: 'project', start: '2026-11-01', target: '2026-12-30', initiatives: ['2026 Q4'], url: 'https://linear.app/x', ...over })
+const viewOf = (...ps) => { const v = R.emptyView(); ps.forEach(p => v.linear.set(p.id, p)); return v }
 
-test('quarter names match the Linear window initiatives', () => {
-  assert.equal(Q4.qName, '2026 Q4'); assert.equal(Q3.qName, '2026 Q3')
+test('the rule: in the initiative being viewed AND Planned, In Progress, In Testing or Completed. Backlog and Cancelled never show', () => {
+  const v = viewOf(
+    proj({ id: 'a', name: 'In Progress' }), proj({ id: 'a2', name: 'In Testing', statusName: 'In Testing' }),
+    proj({ id: 'p', name: 'Planned no dates', state: 'planned', statusName: 'Planned', start: '', target: '' }), proj({ id: 'x', name: 'Completed', state: 'completed', statusName: 'Completed' }),
+    proj({ id: 'b', name: 'Backlog', state: 'backlog', statusName: 'Backlog' }), proj({ id: 'c', name: 'Cancelled', state: 'canceled', statusName: 'Canceled' }),
+    proj({ id: 'd', name: 'Other quarter', initiatives: ['2026 Q3'] }), proj({ id: 'e', name: 'No initiative', initiatives: [] }))
+  assert.deepEqual(R.allProj(v, Q4, '2026 Q4').map(p => p.name), ['In Progress', 'In Testing', 'Planned no dates', 'Completed'])     // dates are not required
+  assert.deepEqual(R.allProj(v, Q4, '2026 Q3').map(p => p.name), ['Other quarter'])
+  assert.deepEqual(R.allProj(v, Q4, '2027 Q1'), [])
+  assert.deepEqual(R.SHOWN_STATES, ['planned', 'started', 'completed'])
 })
 
-test('a project qualifies when it is Planned / In progress / In testing / Completed, has both dates, and is in the quarter initiative', () => {
-  assert.deepEqual(R.ruleMisses(proj(), Q4), [])
-  assert.deepEqual(R.ruleMisses(proj({ state: 'planned' }), Q4), [])
-  assert.deepEqual(R.ruleMisses(proj({ state: 'completed' }), Q4), [])
-  assert.equal(R.hiddenReason(proj({ state: 'planned' }), null, Q4), '')
+test('initiative names match loosely on spacing and case', () => {
+  assert.equal(R.tiedToInitiative(proj({ initiatives: ['2026Q4'] }), '2026 Q4'), true)
+  assert.equal(R.tiedToInitiative(proj({ initiatives: ['2026 q4'] }), '2026 Q4'), true)
+  assert.equal(R.tiedToInitiative(proj({ initiatives: ['2026 Q3', '2026 Q4'] }), '2026 Q4'), true)       // a carry-over is in both
+  assert.equal(R.tiedToInitiative(proj({ initiatives: ['2026 Backlog'] }), '2026 Q4'), false)
+  assert.equal(R.tiedToInitiative(proj({ initiatives: undefined }), '2026 Q4'), false)
 })
 
-test('each missing condition is reported on its own', () => {
-  assert.deepEqual(R.ruleMisses(proj({ state: 'backlog' }), Q4), ['Status is Backlog, not Planned, In progress, In testing or Completed'])
-  assert.deepEqual(R.ruleMisses(proj({ state: 'canceled' }), Q4), ['Status is Canceled, not Planned, In progress, In testing or Completed'])
-  assert.deepEqual(R.ruleMisses(proj({ state: 'planned', start: '' }), Q4), ['No start date'])
-  assert.deepEqual(R.ruleMisses(proj({ start: '' }), Q4), ['No start date'])
-  assert.deepEqual(R.ruleMisses(proj({ target: '' }), Q4), ['No target date'])
-  assert.deepEqual(R.ruleMisses(proj({ start: '', target: '' }), Q4), ['No start or target date'])
-  assert.deepEqual(R.ruleMisses(proj({ initiatives: ['2026 Q3'] }), Q4), ['Not in the 2026 Q4 initiative'])
-  assert.deepEqual(R.ruleMisses(proj({ initiatives: [] }), Q4), ['Not in the 2026 Q4 initiative'])
-  assert.deepEqual(R.ruleMisses(proj({ initiatives: ['2026 Backlog'] }), Q4), ['Not in the 2026 Q4 initiative'])
-  assert.equal(R.ruleMisses(proj({ state: 'backlog', start: '', initiatives: [] }), Q4).length, 3)
+test('initiative options: every name found in Linear data, newest quarter first, then the rest A to Z, no duplicates', () => {
+  const v = viewOf(proj({ id: 'a', initiatives: ['2026 Q4', 'Voice'] }), proj({ id: 'b', initiatives: ['2026 Q3', '2027 Q1', '2026 Q4'] }))
+  v.initiatives.set('i1', { id: 'i1', name: 'Platform' }); v.initiatives.set('i2', { id: 'i2', name: '2025 Q4' })
+  assert.deepEqual(R.initiativeOptions(v), ['2027 Q1', '2026 Q4', '2026 Q3', '2025 Q4', 'Platform', 'Voice'])
+  assert.deepEqual(R.initiativeOptions(R.emptyView()), [])
 })
 
-test('the initiative is matched loosely on spacing and case, and follows the quarter being viewed', () => {
-  assert.deepEqual(R.ruleMisses(proj({ initiatives: ['2026Q4'] }), Q4), [])
-  assert.deepEqual(R.ruleMisses(proj({ initiatives: ['2026 q4'] }), Q4), [])
-  assert.deepEqual(R.ruleMisses(proj({ initiatives: ['2026 Q3', '2026 Q4'] }), Q3), [])        // a project in both quarters shows in both
-  assert.equal(R.hiddenReason(proj({ initiatives: ['2026 Q4'] }), null, Q3), 'rule')
+test('the window to draw: a quarter initiative is that quarter, anything else spans its own projects', () => {
+  const today = new Date('2026-12-01T09:00:00')
+  const q1 = R.quarterForInitiative('2027 Q1', today, [])
+  assert.deepEqual([q1.qName, q1.qLabel, q1.qStart.getFullYear(), q1.qStart.getMonth(), q1.qEnd.getMonth()], ['2027 Q1', 'Q1 2027', 2027, 0, 3])
+  assert.equal(q1.today.getFullYear(), 2026)                                    // today stays the real today
+  assert.equal(R.quarterForInitiative('2026Q4', today, []).qName, '2026 Q4')
+  const g = R.quarterForInitiative('Voice', today, [{ start: '2026-10-20', target: '2026-12-05' }, { start: '2027-01-10', target: '2027-02-14' }])
+  assert.deepEqual([g.qName, g.qLabel, g.qStart.getMonth(), g.qEnd.getFullYear(), g.qEnd.getMonth()], ['Voice', 'Voice', 9, 2027, 2])
+  const none = R.quarterForInitiative('Voice', today, [{ start: '', target: '' }])
+  assert.deepEqual([none.qName, none.qStart.getMonth()], ['Voice', 9])                  // falls back to the quarter we are in
+  assert.equal(R.quarterName(today), '2026 Q4')
 })
 
-test('next quarter: the window after the live quarter, across a year boundary, with its own initiative name', () => {
-  const next = R.makeQuarter(Q4.qEnd)
-  assert.equal(next.qName, '2027 Q1'); assert.equal(next.qLabel, 'Q1 2027')
-  assert.deepEqual([next.qStart.getFullYear(), next.qStart.getMonth(), next.qEnd.getMonth()], [2027, 0, 3])
-  assert.equal(R.makeQuarter(Q3.qEnd).qName, '2026 Q4')
+test('Status this sprint: only the projects being shown, and issues with no project are dropped', () => {
+  const work = [{ id: 'P-1', name: 'a' }, { id: 'P-2', name: 'b' }, { id: 'none', name: 'Not in a project' }, { id: 'P-9', name: 'c' }]
+  assert.deepEqual(R.sprintProjects([{ id: 'P-1' }, { id: 'P-9' }], work).map(w => w.name), ['a', 'c'])
+  assert.deepEqual(R.sprintProjects([], work), [])
 })
 
-test('the Next quarter option appears only once a project is tied to that initiative', () => {
-  const v = R.emptyView()
-  v.linear.set('P-1', proj({ initiatives: ['2026 Q4'] }))
-  assert.equal(R.quarterHasProjects(v, '2027 Q1'), false)
-  v.linear.set('P-2', proj({ id: 'P-2', state: 'backlog', start: '', target: '', initiatives: ['2027 Q1'] }))     // tied counts, even undated
-  assert.equal(R.quarterHasProjects(v, '2027 Q1'), true)
-  assert.equal(R.quarterHasProjects(v, '2027Q1'), true)
-  assert.equal(R.tiedToQuarter(proj({ initiatives: ['2026 Q4', '2027 Q1'] }), '2027 Q1'), true)   // a carry-over is tied to both
+const rowsOf = (...names) => R.buildRows(names.map((name, i) => ({ ...proj({ id: 'P-' + i, name, start: '2026-11-0' + (i % 9 + 1) }), status: 'on', team: 'raphie', trackFrom: 'linear', track: 'core', milestones: [], done: 1, open: 1 })))
+
+test('rows: projects that share a name are nested under it; a project that names it joins too', () => {
+  const rows = rowsOf('Modo: KB connector', 'Modo QA Feedback Post-Go Live', 'Modo and BetSaracen: shared ticket categories', 'Global Toolchain on Modo', 'Katie and Andrew onboarding', 'Outcome Tracking')
+  const modo = rows.find(r => r.kind === 'group')
+  assert.equal(modo.name, 'Modo'); assert.equal(modo.members.length, 4)
+  assert.deepEqual(rows.filter(r => r.depth === 1).map(r => r.name).sort(), ['Global Toolchain on Modo', 'Modo QA Feedback Post-Go Live', 'Modo and BetSaracen: shared ticket categories', 'Modo: KB connector'])
+  assert.deepEqual(rows.filter(r => r.depth === 0 && r.kind === 'project').map(r => r.name).sort(), ['Katie and Andrew onboarding', 'Outcome Tracking'])
+  assert.equal(rows.length, 1 + 4 + 2)
 })
 
-test('a planned, dated project tied to next quarter shows in that view and not in the live one', () => {
-  const next = R.makeQuarter(Q4.qEnd)
-  const p = proj({ state: 'planned', start: '2027-01-12', target: '2027-02-20', initiatives: ['2027 Q1'] })
-  assert.deepEqual(R.ruleMisses(p, next), [])
-  assert.deepEqual(R.ruleMisses(p, Q4), ['Not in the 2026 Q4 initiative'])
+test('rows: no catch-all. Singles stay single, shared verbs and the company name do not make a family, one Modo project is just a project', () => {
+  const rows = rowsOf('Improve Playbook Retrieval', 'Improve Latency', 'Raphie reaching out', 'Raphie context sync', 'Modo: KB connector', 'Soaring Eagle - POC')
+  assert.deepEqual(rows.map(r => r.kind), ['project', 'project', 'project', 'project', 'project', 'project'])
+  assert.ok(!rows.some(r => /other/i.test(r.name)))
+  assert.equal(rows.length, 6)
 })
 
-test('quarterCheck reconciles the page against Linear: tied, shown, hidden; cancelled not counted', () => {
-  const v = R.emptyView()
-  v.linear.set('P-1', proj({ id: 'P-1' }))                                                   // shown
-  v.linear.set('P-2', proj({ id: 'P-2', state: 'planned', start: '' }))                      // tied, hidden (no start)
-  v.linear.set('P-3', proj({ id: 'P-3', state: 'canceled' }))                                // cancelled: not counted
-  v.linear.set('P-4', proj({ id: 'P-4', initiatives: ['2026 Q3'] }))                         // another quarter: not counted
-  v.linear.set('P-5', proj({ id: 'P-5' })); v.overrides.set('P-5', { id: 'P-5', hidden: true })   // tied, hidden by hand
-  const c = R.quarterCheck(v, R.allProj(v, Q4), '2026 Q4')
-  assert.deepEqual(c, { inLinear: 3, shown: 1, hidden: 2 })
-  assert.deepEqual(R.quarterCheck(v, R.allProj(v, Q4), '2027 Q1'), { inLinear: 0, shown: 0, hidden: 0 })
+test('rows: a family carries the span, the worst status, the summed counts and every milestone of its members', () => {
+  const mk = (id, name, start, target, status, done, open, ms) => ({ ...proj({ id, name, start, target }), status, team: 'raphie', trackFrom: 'linear', track: 'ops', milestones: ms, done, open })
+  const rows = R.buildRows([mk('1', 'Modo A', '2026-11-05', '2026-12-01', 'on', 2, 1, [{ name: 'm1', target: '2026-11-20', progress: 50 }]), mk('2', 'Modo B', '2026-10-10', '2026-12-20', 'off', 3, 4, [])])
+  const g = rows[0]
+  assert.deepEqual([g.kind, g.start, g.target, g.status, g.done, g.open, g.track, g.milestones.length], ['group', '2026-10-10', '2026-12-20', 'off', 5, 5, 'ops', 1])
+  assert.deepEqual(rows.slice(1).map(r => r.name), ['Modo B', 'Modo A'])                  // members ordered by start
 })
 
-test('Status this sprint: a project needs the quarter initiative AND an issue in the cycle; the rest are listed as left out', () => {
-  const v = R.emptyView()
-  v.linear.set('P-1', proj({ id: 'P-1', name: 'In Q4', initiatives: ['2026 Q4'] }))
-  v.linear.set('P-2', proj({ id: 'P-2', name: 'Not in Q4', initiatives: ['2026 Q3'] }))
-  v.linear.set('P-3', proj({ id: 'P-3', name: 'Backlog but in Q4', state: 'backlog', start: '', target: '', initiatives: ['2026 Q4'] }))
-  const work = [{ id: 'P-1', name: 'In Q4' }, { id: 'P-2', name: 'Not in Q4' }, { id: 'P-3', name: 'Backlog but in Q4' }, { id: 'P-9', name: 'Not stored' }, { id: 'none', name: 'Not in a project' }]
-  const s = R.sprintProjects(v, Q4, work)
-  assert.deepEqual(s.shown.map(w => w.name), ['In Q4', 'Backlog but in Q4'])      // status and dates do not matter here, only initiative + cycle
-  assert.deepEqual(s.left.map(w => w.name), ['Not in Q4', 'Not stored'])
-  assert.deepEqual(R.sprintProjects(v, Q4, []), { shown: [], left: [] })
-})
-
-test('a project kept off the page can still be opened as a project, and the rule says why', () => {
-  const v = R.emptyView()
-  v.linear.set('P-3', proj({ id: 'P-3', state: 'backlog', initiatives: [] }))
-  assert.equal(R.allProj(v, Q4).length, 0)
-  const p = R.anyProj(v, Q4, 'P-3')
-  assert.equal(p.id, 'P-3'); assert.ok(typeof p.status === 'string')
-  assert.equal(R.anyProj(v, Q4, 'nope'), null)
-  assert.equal(R.ruleMisses(p, Q4).length, 2)
-})
-
-test('running logs are exempt: they are ongoing and have no dates', () => {
-  assert.deepEqual(R.ruleMisses(proj({ kind: 'bucket', state: 'planned', start: '', target: '', initiatives: [] }), Q4), [])
-})
-
-test('hiding by hand always wins; showing by hand beats the rule', () => {
-  assert.equal(R.hiddenReason(proj(), { id: 'P-1', hidden: true }, Q4), 'hand')
-  assert.equal(R.hiddenReason(proj(), { id: 'P-1', hidden: true, shown: true }, Q4), 'hand')
-  assert.equal(R.hiddenReason(proj({ state: 'backlog' }), { id: 'P-1', shown: true }, Q4), '')
-  assert.equal(R.hiddenReason(proj({ state: 'backlog' }), { id: 'P-1', hidden: false, shown: true }, Q4), '')
-  assert.equal(R.hiddenReason(proj({ state: 'backlog' }), { id: 'P-1', team: 'pixie' }, Q4), 'rule')
-})
-
-test('hiddenProj lists what is kept off the page with the reason, sorted by name, and allProj leaves them out', () => {
-  const v = R.emptyView()
-  v.linear.set('P-1', proj({ id: 'P-1', name: 'Zeta' }))
-  v.linear.set('P-2', proj({ id: 'P-2', name: 'Alpha', state: 'backlog', start: '' }))
-  v.linear.set('P-3', proj({ id: 'P-3', name: 'Mid' }))
-  v.overrides.set('P-3', { id: 'P-3', hidden: true })
-  const h = R.hiddenProj(v, Q4)
-  assert.deepEqual(h.map(x => [x.name, x.reason]), [['Alpha', 'rule'], ['Mid', 'hand']])
-  assert.deepEqual(h[0].misses, ['Status is Backlog, not Planned, In progress, In testing or Completed', 'No start date'])
-  assert.deepEqual(h[1].misses, [])
-  assert.deepEqual(R.allProj(v, Q4).map(p => p.name), ['Zeta'])
-  assert.deepEqual(R.allProj(v, Q3).map(p => p.name), [])                                       // none are in 2026 Q3
+test('Board columns are Linear statuses: its own names, in its order, custom ones placed by type', () => {
+  const P = [proj({ id: '1', state: 'completed', statusName: 'Completed' }), proj({ id: '2', state: 'started', statusName: 'In Testing' }), proj({ id: '3', state: 'started', statusName: 'In Progress' }),
+    proj({ id: '4', state: 'planned', statusName: 'Planned' }), proj({ id: '5', state: 'backlog', statusName: 'Backlog' }), proj({ id: '6', state: 'canceled', statusName: 'Canceled' })]
+  assert.deepEqual(R.statusColumns(P), ['Backlog', 'Planned', 'In Progress', 'In Testing', 'Completed', 'Canceled'])
+  assert.deepEqual(R.statusColumns([proj({ id: '3', state: 'started', statusName: 'In Progress' })]), ['In Progress'])
+  assert.deepEqual(R.statusColumns([]), [])
+  // a project the sync has not re-stamped yet has no status name: fall back to its type
+  assert.equal(R.statusName({ state: 'started' }), 'In Progress'); assert.equal(R.statusName({ state: 'planned', statusName: '' }), 'Planned')
+  assert.equal(R.statusName({ state: 'backlog', statusName: 'On Hold' }), 'On Hold')
 })

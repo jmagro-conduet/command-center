@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Chunk, Doc, Quarter } from '../../lib/roadmap/logic'
+import type { Doc, Quarter, Row } from '../../lib/roadmap/logic'
 import {
   D, DAY, KRSTATUS, STATUS, TRACKS, NO_TRACK, doneThisQ, fmt, fmtDT, sprintProjects, stageOf, swatch, xPct, qLabelOf,
 } from '../../lib/roadmap/logic'
@@ -26,22 +26,20 @@ function TimeHead({ q }: { q: Quarter }) {
   </>
 }
 
-function ChunkBar({ c, ctx }: { c: Chunk; ctx: Ctx }) {
-  const { q, v } = ctx
-  const open = () => ctx.open({ kind: 'chunk', id: c.id })
+function RowBar({ c, ctx }: { c: Row; ctx: Ctx }) {
+  const { q } = ctx
+  const open = () => ctx.open(c.kind === 'group' ? { kind: 'group', id: c.id } : { kind: 'project', id: c.id })
   const tx = xPct(q, q.today)
   if (c.status === 'planned') {
-    const e = c.target ? Math.min(100, xPct(q, new Date(D(c.target)!.getTime() + DAY))) : 99
-    return <button type="button" className="rm-gbar next" onClick={open} style={{ left: tx + '%', width: Math.max(8, e - tx) + '%' }}>
+    const st = D(c.start), e = c.target ? Math.min(100, xPct(q, new Date(D(c.target)!.getTime() + DAY))) : 99
+    const l = st && st.getTime() > q.today.getTime() ? xPct(q, st) : tx
+    return <button type="button" className="rm-gbar next" onClick={open} style={{ left: l + '%', width: Math.max(8, e - l) + '%' }}>
       <span className="bl">{c.target ? 'Not started · target ' + fmt(c.target) : 'Up next · not scheduled yet'}</span>
     </button>
   }
-  // Issue counts come from the live sync, so they only mean something for the live quarter and for a saved snapshot of it.
-  const counts = ctx.qKind !== 'next'
   if (c.status === 'ongoing') {
-    const lo = v.sync && v.sync.lightsOn
     return <button type="button" className="rm-gbar ongoing" onClick={open} style={{ left: 0, width: '100%' }}>
-      <span className="bl">Ongoing all quarter{counts ? ` · ${c.id === 'c-klo' && lo ? `${lo.bugOpen || 0} open bugs · ${lo.techDebtOpen || 0} tech debt` : c.live.reduce((t, p) => t + (+p.open || 0), 0) + ' open issues'}` : ''}</span>
+      <span className="bl">Ongoing all quarter{ctx.counts ? ` · ${c.live.reduce((t, p) => t + (+p.open || 0), 0)} open issues` : ''}</span>
     </button>
   }
   if (!c.start && !c.target) {
@@ -51,7 +49,7 @@ function ChunkBar({ c, ctx }: { c: Chunk; ctx: Ctx }) {
   const s = D(c.start) || q.qStart, isOpen = !c.target
   const e = c.target ? new Date(D(c.target)!.getTime() + DAY) : new Date(Math.max(q.today.getTime() + 3 * DAY, s.getTime() + 7 * DAY))
   const l = xPct(q, s), w = Math.max(1.5, xPct(q, e) - l), t = TRACKS[c.track] || { c: NO_TRACK, ink: '#141414' }
-  const tot = counts ? c.done + c.open : 0, prog = tot ? c.done / tot * 100 : 0
+  const tot = ctx.counts ? c.done + c.open : 0, prog = tot ? c.done / tot * 100 : 0
   const txt = `${c.target ? 'Target ' + fmt(c.target) : 'No target date'}${tot ? ' · ' + Math.round(prog) + '% of issues closed' : ''}`
   return <button type="button" className={`rm-gbar ${isOpen ? 'open' : ''} ${w < 26 ? 'narrow' : ''}`} onClick={open}
     title={`${c.name}: ${STATUS[c.status]}. ${txt}. The darker part of the bar shows issues closed.`} aria-label={`${c.name}: ${STATUS[c.status]}. ${txt}`}
@@ -61,7 +59,6 @@ function ChunkBar({ c, ctx }: { c: Chunk; ctx: Ctx }) {
     <span className="bl">{txt}</span>
   </button>
 }
-
 function Effort({ ctx }: { ctx: Ctx }) {
   const { q, v } = ctx
   const tot: Record<string, number> = {}; let sum = 0, sugN = 0
@@ -85,14 +82,11 @@ function Effort({ ctx }: { ctx: Ctx }) {
 }
 
 function Gantt({ ctx }: { ctx: Ctx }) {
-  const { C, q } = ctx
-  const show = C.filter(c => c.status !== 'done')
-  const fin = C.filter(c => c.status === 'done' && c.kids.some(p => doneThisQ(p, q)))
-  const finProj = C.reduce((t, c) => t + c.doneQ, 0)
+  const { rows, q } = ctx
   return (
     <div className="rm-sec">
       <div className="rm-sec-head">
-        <div><h2>What we're working on</h2><p>The big pieces of work this quarter. Select one to see what it means, its status and the projects inside it, or open the Board for every project by team.</p></div>
+        <div><h2>What we're working on</h2><p>Every project in {ctx.initiative}, with projects that share a name nested under it. Select one to see its status and details, or open the Board to see the same projects by Linear status.</p></div>
         <button type="button" className="rm-btn rm-btn--ghost rm-btn--sm" onClick={() => ctx.goTab('board')}>Open the Board</button>
       </div>
       <div className="rm-legend">
@@ -103,19 +97,19 @@ function Gantt({ ctx }: { ctx: Ctx }) {
       </div>
       <div className="rm-scroll">
         <div className="rm-gantt">
-          <div className="rm-h">Goal</div>
+          <div className="rm-h">Project</div>
           <div className="rm-h tl"><TimeHead q={q} /></div>
-          {show.length === 0 && <div className="rm-state" style={{ gridColumn: '1/-1' }}>Nothing in flight this quarter.</div>}
-          {show.map(c => {
+          {rows.length === 0 && <div className="rm-state" style={{ gridColumn: '1/-1' }}>No projects are in {ctx.initiative} in Linear yet.</div>}
+          {rows.map(c => {
             const msl = (c.milestones || []).filter(m => m.target && D(m.target)! >= q.qStart && D(m.target)! < q.qEnd)
             return [
-              <button key={c.id + 'k'} type="button" className={`rm-ck ${c.depth ? 'sub' : ''}`} onClick={() => ctx.open({ kind: 'chunk', id: c.id })}>
+              <button key={c.id + 'k'} type="button" className={`rm-ck ${c.depth ? 'sub' : ''}`} onClick={() => ctx.open(c.kind === 'group' ? { kind: 'group', id: c.id } : { kind: 'project', id: c.id })}>
                 <span className="rm-ck-n"><i style={{ background: swatch(c.track) }} /><span className="rm-ck-t">{c.name}</span>
                   <span className={`rm-sdot rm-sd-${c.status}`} title={STATUS[c.status]} aria-label={STATUS[c.status]} /></span>
               </button>,
               <div key={c.id + 'g'} className="rm-gcell">
                 <TimeGrid q={q} />
-                <ChunkBar c={c} ctx={ctx} />
+                <RowBar c={c} ctx={ctx} />
                 {msl.map((m, i) => <span key={i} className={`rm-msd ${(+(m.progress || 0)) >= 100 ? 'done' : ''}`} style={{ left: xPct(q, D(m.target)!) + '%' }}
                   title={`${m.name} · ${fmt(m.target)} · ${+(m.progress || 0)}%`} />)}
               </div>,
@@ -123,23 +117,16 @@ function Gantt({ ctx }: { ctx: Ctx }) {
           })}
         </div>
       </div>
-      <div className="rm-finished">
-        <span className="rm-lbl">Finished this quarter</span>
-        {fin.map(c => <button key={c.id} type="button" className="rm-lk" onClick={() => ctx.open({ kind: 'chunk', id: c.id })}>{c.name}</button>)}
-        <span>{finProj} Linear projects closed since {shortDate(q.qStart)}, listed on the Board.</span>
-      </div>
     </div>
   )
 }
-
 // This sprint = the projects that have issues scheduled in the ACTIVE Linear cycle, nothing else. The sync writes them as cycle.work.
 function SprintStatus({ ctx }: { ctx: Ctx }) {
   const cy = ctx.v.sync && ctx.v.sync.cycle
   type CycleWork = { id: string; name: string; done: number; open: number; inProgress: number; blocked: number }
   const work = cy && Array.isArray(cy.work) ? (cy.work as CycleWork[]) : null
-  // A project counts only when it is in the quarter's initiative AND has an issue in the active cycle.
-  const { shown, left } = sprintProjects(ctx.v, ctx.q, work || [])
-  const rows = shown.slice().sort((a, b) => Number(b.open > 0) - Number(a.open > 0) || a.name.localeCompare(b.name))
+  // A project counts only when it is in the initiative being viewed AND has an issue in the active cycle.
+  const rows = sprintProjects(ctx.P, work || []).sort((a, b) => Number(b.open > 0) - Number(a.open > 0) || a.name.localeCompare(b.name))
   const done = rows.reduce((t, w) => t + w.done, 0), all = done + rows.reduce((t, w) => t + w.open, 0)
   return (
     <div className="rm-card">
@@ -148,7 +135,7 @@ function SprintStatus({ ctx }: { ctx: Ctx }) {
       </div>
       {!cy ? <div className="rm-muted" style={{ fontSize: 13 }}>No active cycle in Linear right now.</div>
         : !work ? <div className="rm-muted" style={{ fontSize: 13 }}>The projects in this cycle appear after the next Linear sync.</div>
-          : !rows.length ? <div className="rm-muted" style={{ fontSize: 13 }}>No project in the {ctx.q.qName} initiative has issues scheduled in this cycle yet.</div>
+          : !rows.length ? <div className="rm-muted" style={{ fontSize: 13 }}>No project in {ctx.initiative} has issues in this cycle yet.</div>
             : <>
               <p className="rm-headline"><b>{done} of {all}</b> issues done across {rows.length} project{rows.length === 1 ? '' : 's'}.</p>
               {rows.map(w => {
@@ -163,10 +150,6 @@ function SprintStatus({ ctx }: { ctx: Ctx }) {
                 )
               })}
             </>}
-      {cy && work && <div className="rm-src">
-        Projects in the {ctx.q.qName} initiative that have at least one issue scheduled in Linear cycle {cy.number}. Issues in other cycles, or in none, are left out.
-        {left.length > 0 && <> Also in cycle {cy.number} but not in the {ctx.q.qName} initiative, so left out: {left.map(w => w.name).join(', ')}. Add them to the initiative in Linear to include them.</>}
-      </div>}
     </div>
   )
 }
@@ -211,28 +194,13 @@ function Landed({ ctx, snap }: { ctx: Ctx; snap: Doc }) {
   )
 }
 
-// Status this sprint and where the effort went are about work that has actually been happening in Linear, so they only exist for
-// the live quarter (the effort split also for a saved snapshot of a past one). Everywhere else the page says so.
-function LiveOnlyNote({ ctx }: { ctx: Ctx }) {
-  return (
-    <div className="rm-card rm-card--tight">
-      <p className="rm-sub" style={{ margin: 0 }}>
-        {ctx.qKind === 'next'
-          ? `Status this sprint and where the effort went are only available for the live quarter. ${ctx.q.qName} hasn't started, so there is no cycle or closed work to show yet. Switch to the live quarter in the menu above to see them.`
-          : 'Status this sprint is only available for the live quarter. Cycles belong to the quarter being worked on.'}
-      </p>
-    </div>
-  )
-}
-
 export default function OverviewTab({ ctx, snap }: { ctx: Ctx; snap: Doc | null }) {
   return (
     <>
-      {ctx.qKind === 'past' && snap && <Landed ctx={ctx} snap={snap} />}
-      {ctx.qKind !== 'next' && <Effort ctx={ctx} />}
+      {!ctx.isLive && snap && <Landed ctx={ctx} snap={snap} />}
+      {(ctx.isCurrent || !ctx.isLive) && <Effort ctx={ctx} />}
       <Gantt ctx={ctx} />
-      {ctx.qKind === 'live' ? <SprintStatus ctx={ctx} /> : <LiveOnlyNote ctx={ctx} />}
+      {ctx.isCurrent && <SprintStatus ctx={ctx} />}
     </>
   )
 }
-

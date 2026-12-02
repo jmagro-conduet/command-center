@@ -5,22 +5,25 @@ import { pageAccessFor } from '../lib/pageAccess'
 import { authClient } from '../lib/supabase'
 import { useRoadmap } from '../lib/roadmap/useRoadmap'
 import type { Doc, SnapMeta } from '../lib/roadmap/logic'
-import { allProj, buildChunks, candidates, fmt, fmtDT, makeQuarter, prevQid, qLabelOf, qidOf, quarterCheck, quarterHasProjects, snapshotQuarter, viewFromSnapshot } from '../lib/roadmap/logic'
+import { allProj, buildRows, candidates, fmt, fmtDT, initiativeOptions, prevQid, qLabelOf, qidOf, quarterForInitiative, quarterName, snapshotQuarter, tiedToInitiative, viewFromSnapshot } from '../lib/roadmap/logic'
 import type { Ctx, DrawerState, TabKey } from './roadmap/ui'
-import { saveErr, boardProjects } from './roadmap/helpers'
+import { Modal } from './roadmap/ui'
+import { saveErr } from './roadmap/helpers'
 import OverviewTab from './roadmap/OverviewTab'
 import BoardTab from './roadmap/BoardTab'
 import FutureFocusTab from './roadmap/FutureFocusTab'
 import NewsTab from './roadmap/NewsTab'
 import DrawerHost from './roadmap/Drawers'
 import About from './roadmap/About'
-import HiddenProjects from './roadmap/Hidden'
 import './roadmap/roadmap.css'
 
 const EDIT_KEY = 'rp-edit'
 const tabKey = (email?: string) => `roadmap_tab_${email || ''}`
 const readLS = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
 const writeLS = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* private mode */ } }
+
+const viewKey = (email?: string) => `roadmap_initiative_${email || ''}`
+const same = (a: string, b: string) => a.replace(/\s+/g, '').toLowerCase() === b.replace(/\s+/g, '').toLowerCase()
 
 export default function Roadmap() {
   const { user } = useAuth()
@@ -32,11 +35,12 @@ export default function Roadmap() {
     return t && ['overview', 'board', 'next', 'news'].includes(t) ? t : 'overview'
   })
   const [editing, setEditing] = useState(() => readLS(EDIT_KEY) === '1')
-  const [viewQ, setViewQ] = useState('live')
+  // What is being viewed: a Linear initiative by name, or a saved past quarter as "snap:<id>".
+  const [sel, setSel] = useState<string>(() => readLS(viewKey(user?.email)) || '')
   const [snapDoc, setSnapDoc] = useState<Doc | null>(null)
   const [drawer, setDrawer] = useState<DrawerState>(null)
-  const [boardChunk, setBoardChunk] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [addOpen, setAddOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
   const [aboutOpen, setAboutOpen] = useState(false)
   const [syncing, setSyncing] = useState(false)
@@ -45,14 +49,22 @@ export default function Roadmap() {
 
   useEffect(() => { writeLS(tabKey(user?.email), tab) }, [tab, user?.email])
   useEffect(() => { writeLS(EDIT_KEY, editing ? '1' : '0') }, [editing])
+  useEffect(() => { writeLS(viewKey(user?.email), sel) }, [sel, user?.email])
+
+  const today = useMemo(() => new Date(), [])
+  const currentName = quarterName(today)
+  // The views are the Linear initiatives someone added. Until one is added there is just the quarter we are in.
+  const views = useMemo(() => (live.views && live.views.length ? live.views : [currentName]), [live.views, currentName])
+  const snapId = sel.startsWith('snap:') ? sel.slice(5) : ''
+  const initiative = views.find(n => same(n, sel)) || views[0]
 
   // Past quarters: load the full snapshot only when someone opens it.
   useEffect(() => {
-    if (viewQ === 'live' || viewQ === 'next') return
+    if (!snapId) return
     let off = false
-    getSnapshot(viewQ).then(d => { if (off) return; if (d) setSnapDoc(d); else setViewQ('live') })
+    getSnapshot(snapId).then(d => { if (off) return; if (d) setSnapDoc(d); else setSel('') })
     return () => { off = true }
-  }, [viewQ, getSnapshot, snapshots])
+  }, [snapId, getSnapshot, snapshots])
 
   useEffect(() => {
     if (!menuOpen) return
@@ -66,19 +78,31 @@ export default function Roadmap() {
     toastTimer.current = window.setTimeout(() => setToastMsg(''), 2400)
   }, [])
 
-  const liveQ = useMemo(() => makeQuarter(new Date()), [])
-  // Next quarter: today's live data read against next quarter's window and initiative (e.g. "2027 Q1"). Offered only once
-  // a project in Linear is tied to that initiative. "Today" stays the real today so statuses are judged against now.
-  const nextQ = useMemo(() => ({ ...makeQuarter(liveQ.qEnd), today: liveQ.today }), [liveQ])
-  const hasNext = useMemo(() => quarterHasProjects(live, nextQ.qName), [live, nextQ])
-  const isNext = viewQ === 'next' && hasNext
-  useEffect(() => { if (viewQ === 'next' && !hasNext) setViewQ('live') }, [viewQ, hasNext])
-
-  const isLive = viewQ === 'live' || viewQ === 'next' || !snapDoc
+  const isLive = !snapId || !snapDoc
   const v = useMemo(() => (isLive ? live : viewFromSnapshot(snapDoc as Doc, live.news)), [isLive, live, snapDoc])
-  const q = useMemo(() => (isNext ? nextQ : isLive ? liveQ : snapshotQuarter(snapDoc as Doc)), [isNext, nextQ, isLive, liveQ, snapDoc])
-  const P = useMemo(() => allProj(v, q), [v, q])
-  const C = useMemo(() => buildChunks(v, q, P), [v, q, P])
+  // The window drawn: the initiative's own quarter, or the span of its projects for a non-quarter initiative.
+  const q = useMemo(() => isLive
+    ? quarterForInitiative(initiative, today, [...live.linear.values()].filter(p => tiedToInitiative(p, initiative)))
+    : snapshotQuarter(snapDoc as Doc), [isLive, initiative, today, live.linear, snapDoc])
+  const activeInit = isLive ? initiative : q.qName
+  const P = useMemo(() => allProj(v, q, activeInit), [v, q, activeInit])
+  const rows = useMemo(() => buildRows(P), [P])
+  // Issue counts and the sprint come from the live sync, so they only mean something for the quarter being worked on (or a snapshot of one).
+  const isCurrent = isLive && same(activeInit, currentName)
+  const counts = isCurrent || !isLive
+
+  async function saveViews(next: string[]): Promise<boolean> {
+    try { await writer.set('meta', 'views', { initiatives: next, updatedAt: new Date().toISOString() }); return true }
+    catch (e) { toast(saveErr(e, "Couldn't save the initiatives. Try again.")); return false }
+  }
+  async function addView(name: string) {
+    if (await saveViews([...views.filter(n => !same(n, name)), name])) { setSel(name); setAddOpen(false); setDrawer(null) }
+  }
+  async function removeView(name: string) {
+    const next = views.filter(n => !same(n, name))
+    if (!next.length) return
+    if (await saveViews(next) && same(initiative, name)) setSel(next[0])
+  }
 
   // Sync now: asks the database to run the same Linear sync the daily cron runs, then waits for it to land.
   // The call is asynchronous, so poll the sync record until it has a newer attempt than the one we started from.
@@ -116,8 +140,8 @@ export default function Roadmap() {
   }, [])
 
   const ctx: Ctx = {
-    v, q, P, C, isLive, qKind: isNext ? 'next' : isLive ? 'live' : 'past', editing, writer, toast, goTab, boardChunk, setBoardChunk,
-    canEdit: isLive && !isNext && access.canEdit, realCanEdit: access.canEdit,
+    v, q, P, rows, initiative: activeInit, isLive, isCurrent, counts, editing, writer, toast, goTab,
+    canEdit: isLive && access.canEdit, realCanEdit: access.canEdit,
     open: d => setDrawer(d), closeDrawer: () => setDrawer(null),
   }
 
@@ -151,7 +175,7 @@ export default function Roadmap() {
     const hasPrev = snapshots.some(x => x.quarter === pq && x.kind === 'final')
     const now = new Date()
     if (access.canEdit && !hasPrev && now.getMonth() % 3 === 0 && now.getDate() <= 14 && v.linear.size) {
-      alert = <div className="rm-alert stale"><b>{qLabelOf(pq)} has no final snapshot.</b> The quarter-close task should have saved one. Take one now from the quarter menu so there's a record of where it landed.</div>
+      alert = <div className="rm-alert stale"><b>{qLabelOf(pq)} has no final snapshot.</b> The quarter-close task should have saved one. Take one now from the menu so there's a record of where it landed.</div>
     }
     if (!sync) {
       pill = { cls: 'fail', text: 'No Linear data' }
@@ -168,11 +192,12 @@ export default function Roadmap() {
     }
   }
 
-  // ---------- quarter menu + snapshots ----------
+  // ---------- initiative menu + snapshots ----------
   const liveQid = qidOf(new Date())
   const sortedSnaps = [...snapshots].sort((a, b) => String(b.quarter).localeCompare(String(a.quarter)) || String(b.takenAt).localeCompare(String(a.takenAt)))
   const hasFinalPrev = snapshots.some(x => x.quarter === prevQid(new Date()) && x.kind === 'final')
   const snapLabel = (s: SnapMeta) => s.label || qLabelOf(s.quarter)
+  const addable = initiativeOptions(live).filter(n => !views.some(w => same(w, n)))
 
   async function takeSnapshot(kind: 'checkpoint' | 'final-prev') {
     setMenuOpen(false)
@@ -181,7 +206,7 @@ export default function Roadmap() {
     const vals = (m: Map<string, Doc>) => [...m.values()]
     const doc = {
       quarter: qid, label: qLabelOf(qid), kind: kind === 'checkpoint' ? 'checkpoint' : 'final', takenAt: now.toISOString(), note: '',
-      data: { linear: vals(live.linear), initiatives: vals(live.initiatives), chunks: vals(live.chunkDocs), overrides: vals(live.overrides), rice: vals(live.rice), items: vals(live.items), meta: live.meta, planning: live.planning, sprint: live.sprint, sync: live.sync || null },
+      data: { linear: vals(live.linear), initiatives: vals(live.initiatives), overrides: vals(live.overrides), rice: vals(live.rice), items: vals(live.items), meta: live.meta, planning: live.planning, sprint: live.sprint, sync: live.sync || null },
     }
     if (JSON.stringify(doc).length > 900000) { toast('This snapshot is too large to save.'); return }
     try { await writer.set('snapshots', id, doc); toast(kind === 'checkpoint' ? 'Checkpoint saved' : 'Final snapshot saved') } catch (e) { toast(saveErr(e, "Couldn't save the snapshot. Try again.")) }
@@ -189,8 +214,8 @@ export default function Roadmap() {
 
   const tabs: { id: TabKey; label: string; n?: number }[] = [
     { id: 'overview', label: 'Roadmap' },
-    { id: 'board', label: 'Board', n: boardProjects(P, q).length },
-    { id: 'next', label: 'Future Focus', n: candidates(v, P).length },
+    { id: 'board', label: 'Board', n: P.length },
+    { id: 'next', label: 'Future Focus', n: candidates(v).length },
     { id: 'news', label: 'Industry news', n: v.news.size },
   ]
 
@@ -204,24 +229,27 @@ export default function Roadmap() {
           <p className="rm-sub">ELT view of what we're building, from Linear. Visible only to people you've given access.</p>
           <div className="rm-qpick" ref={menuRef}>
             <button type="button" className="rm-qbtn" aria-haspopup="true" aria-expanded={menuOpen} onClick={() => setMenuOpen(o => !o)}>
-              {q.qLabel}{!isLive && ' · snapshot'}{isNext && ' · next quarter'} <ChevronDown size={14} strokeWidth={1.5} />
+              {isLive ? activeInit : q.qLabel + ' · snapshot'} <ChevronDown size={14} strokeWidth={1.5} />
             </button>
             {menuOpen && (
               <div className="rm-qmenu">
-                {hasNext && <>
-                  <button type="button" className="rm-qopt" aria-current={isNext} onClick={() => { setViewQ('next'); setMenuOpen(false); setDrawer(null) }}><span>{nextQ.qLabel}</span><small>Next quarter · from Linear</small></button>
-                  <div className="rm-qsep" />
-                </>}
-                <button type="button" className="rm-qopt" aria-current={isLive && !isNext} onClick={() => { setViewQ('live'); setMenuOpen(false); setDrawer(null) }}><span>{qLabelOf(liveQid)}</span><small>Live</small></button>
+                {views.map(name => (
+                  <div key={name} className="rm-qrow">
+                    <button type="button" className="rm-qopt" aria-current={isLive && same(initiative, name)} onClick={() => { setSnapDoc(null); setSel(name); setMenuOpen(false); setDrawer(null) }}>
+                      <span>{name}</span>{same(name, currentName) && <small>Current quarter</small>}
+                    </button>
+                    {access.canEdit && views.length > 1 && <button type="button" className="rm-qx" aria-label={`Remove ${name} from this list`} title="Remove from this list" onClick={() => removeView(name)}>×</button>}
+                  </div>
+                ))}
+                {access.canEdit && <button type="button" className="rm-qact" onClick={() => { setAddOpen(true); setMenuOpen(false) }}>Add new initiative…</button>}
                 {sortedSnaps.length > 0 && <div className="rm-qsep" />}
                 {sortedSnaps.map(s => (
-                  <button key={s.id} type="button" className="rm-qopt" aria-current={viewQ === s.id} onClick={() => { setSnapDoc(null); setViewQ(s.id); setMenuOpen(false); setDrawer(null) }}>
+                  <button key={s.id} type="button" className="rm-qopt" aria-current={snapId === s.id} onClick={() => { setSnapDoc(null); setSel('snap:' + s.id); setMenuOpen(false); setDrawer(null) }}>
                     <span>{snapLabel(s)}</span>
                     <small>{s.kind === 'final' ? (s.reconstructed ? 'Final · rebuilt' : 'Final · ' + fmt(String(s.takenAt).slice(0, 10))) : 'Checkpoint · ' + fmt(String(s.takenAt).slice(0, 10))}</small>
                   </button>
                 ))}
-                {!sortedSnaps.length && <div className="rm-qnote">Past quarters appear here once they close. Each one is saved as a read-only snapshot on the last day of the quarter.</div>}
-                {access.canEdit && isLive && !isNext && <>
+                {access.canEdit && isCurrent && <>
                   <div className="rm-qsep" />
                   <button type="button" className="rm-qact" onClick={() => takeSnapshot('checkpoint')}>Save a checkpoint of {qLabelOf(liveQid)} now</button>
                   {!hasFinalPrev && <button type="button" className="rm-qact" onClick={() => takeSnapshot('final-prev')}>Save the final {qLabelOf(prevQid(new Date()))} snapshot from current data</button>}
@@ -234,22 +262,10 @@ export default function Roadmap() {
           <button type="button" className={`rm-fresh ${pill.cls}`} title="Where this data comes from" onClick={() => { setAboutOpen(true); setTimeout(() => document.getElementById('rm-about')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0) }}>
             <i />{pill.text}
           </button>
-          {access.canEdit && isLive && !isNext && <button type="button" className="rm-btn rm-btn--ghost rm-btn--sm" onClick={syncNow} disabled={syncing} title="Pull the latest from Linear now instead of waiting for the daily sync">{syncing ? 'Syncing…' : 'Sync now'}</button>}
-          {access.canEdit && !isNext && <button type="button" className="rm-btn rm-btn--ghost rm-btn--sm rm-btn--toggle" aria-pressed={editing} onClick={() => setEditing(e => !e)}>Edit</button>}
+          {access.canEdit && isLive && <button type="button" className="rm-btn rm-btn--ghost rm-btn--sm" onClick={syncNow} disabled={syncing} title="Pull the latest from Linear now instead of waiting for the daily sync">{syncing ? 'Syncing…' : 'Sync now'}</button>}
+          {access.canEdit && <button type="button" className="rm-btn rm-btn--ghost rm-btn--sm rm-btn--toggle" aria-pressed={editing} onClick={() => setEditing(e => !e)}>Edit</button>}
         </div>
       </div>
-
-      {/* Does the page match Linear for this quarter? */}
-      {isLive && (() => {
-        const qc = quarterCheck(v, P, q.qName)
-        if (!qc.inLinear) return null
-        return (
-          <p className="rm-qcheck">
-            <b>{q.qName} in Linear:</b> {qc.inLinear} project{qc.inLinear === 1 ? '' : 's'} · {qc.shown} on the roadmap · {qc.hidden} hidden
-            {qc.hidden > 0 && <> (<button type="button" className="rm-lk" onClick={() => { const d = document.getElementById('rm-hidden') as HTMLDetailsElement | null; if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'center' }) } }}>see why</button>)</>}
-          </p>
-        )
-      })()}
 
       {/* North Star */}
       {meta && (meta.northStar || meta.vision) && (
@@ -271,31 +287,33 @@ export default function Roadmap() {
       {!isLive && snapDoc && (
         <div className="rm-snapbar">
           <span>You're looking at <b>{snapLabel(snapDoc as unknown as SnapMeta)}</b> as it stood on {snapDoc.reconstructed ? fmt(String(snapDoc.asOf).slice(0, 10)) : fmtDT(snapDoc.takenAt)}{snapDoc.reconstructed ? ', rebuilt from Linear history on ' + fmt(String(snapDoc.takenAt).slice(0, 10)) : snapDoc.kind === 'final' ? ', the final snapshot' : ', a checkpoint'}. Read-only.</span>
-          <button type="button" className="rm-btn rm-btn--ghost rm-btn--sm" onClick={() => setViewQ('live')}>Back to {qLabelOf(liveQid)}</button>
+          <button type="button" className="rm-btn rm-btn--ghost rm-btn--sm" onClick={() => setSel(views[0])}>Back to {views[0]}</button>
         </div>
       )}
-      {isNext && (
-        <div className="rm-snapbar">
-          <span>You're looking at <b>{nextQ.qLabel}</b>, next quarter, as it is planned in Linear today. Read-only: change it in Linear and the next sync picks it up.</span>
-          <button type="button" className="rm-btn rm-btn--ghost rm-btn--sm" onClick={() => setViewQ('live')}>Back to {qLabelOf(liveQid)}</button>
-        </div>
-      )}
-      {viewQ !== 'live' && viewQ !== 'next' && !snapDoc && <div className="rm-state">Loading {qLabelOf(snapshots.find(s => s.id === viewQ)?.quarter)}…</div>}
+      {snapId && !snapDoc && <div className="rm-state">Loading {qLabelOf(snapshots.find(s => s.id === snapId)?.quarter)}…</div>}
       {alert}
 
-      {(viewQ === 'live' || isNext || snapDoc) && <>
+      {(!snapId || snapDoc) && <>
         {tab === 'overview' && <OverviewTab ctx={ctx} snap={isLive ? null : snapDoc} />}
         {tab === 'board' && <BoardTab ctx={ctx} />}
         {tab === 'next' && <FutureFocusTab ctx={ctx} />}
         {tab === 'news' && <NewsTab ctx={ctx} />}
       </>}
 
-      <HiddenProjects ctx={ctx} />
       <About open={aboutOpen} onToggle={setAboutOpen} />
       <div className="rm-foot">
-        <span>Sources: Linear (initiatives, projects, milestones, cycles, labels) · this dashboard (fallback groupings, goal links, RICE, key result status) · Miro Q4 board (ideas, parked items, customer stages)</span>
+        <span>Sources: Linear (initiatives, projects, milestones, cycles) · this dashboard (RICE, key result status) · Miro Q4 board (ideas, parked items, customer stages)</span>
         <span>{sync && sync.syncedAt ? 'Linear synced ' + fmtDT(sync.syncedAt) : ''}</span>
       </div>
+
+      {addOpen && (
+        <Modal eyebrow="Initiatives" title="Add a Linear initiative" onClose={() => setAddOpen(false)}>
+          <p className="rm-sub" style={{ marginTop: 8 }}>Pick an initiative from Linear. It becomes an option in the menu, and only the projects in it appear on the Roadmap and Board.</p>
+          {addable.length
+            ? <div className="rm-picklist">{addable.map(n => <button key={n} type="button" className="rm-pick" onClick={() => addView(n)}>{n}</button>)}</div>
+            : <p className="rm-muted" style={{ marginTop: 14, fontSize: 13 }}>Every initiative found in Linear is already in the menu. New ones appear here after the next sync.</p>}
+        </Modal>
+      )}
 
       <DrawerHost ctx={ctx} drawer={drawer} />
       {toastMsg && <div className="rm-toast" role="status">{toastMsg}</div>}
