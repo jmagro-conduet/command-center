@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Chunk, Doc, Quarter } from '../../lib/roadmap/logic'
 import {
-  D, DAY, KRSTATUS, STATUS, TRACKS, NO_TRACK, doneThisQ, fmt, fmtDT, stageOf, swatch, xPct, qLabelOf,
+  D, DAY, KRSTATUS, STATUS, TRACKS, NO_TRACK, doneThisQ, fmt, fmtDT, sprintProjects, stageOf, swatch, xPct, qLabelOf,
 } from '../../lib/roadmap/logic'
 import type { Ctx } from './ui'
 import { saveErr } from './helpers'
@@ -134,8 +134,10 @@ function Gantt({ ctx }: { ctx: Ctx }) {
 function SprintStatus({ ctx }: { ctx: Ctx }) {
   const cy = ctx.v.sync && ctx.v.sync.cycle
   type CycleWork = { id: string; name: string; done: number; open: number; inProgress: number; blocked: number }
-  const work = cy && Array.isArray(cy.work) ? (cy.work as CycleWork[]).filter(w => w.id !== 'none') : null   // issues with no project are not a project
-  const rows = (work || []).slice().sort((a, b) => Number(b.open > 0) - Number(a.open > 0) || a.name.localeCompare(b.name))
+  const work = cy && Array.isArray(cy.work) ? (cy.work as CycleWork[]) : null
+  // A project counts only when it is in the quarter's initiative AND has an issue in the active cycle.
+  const { shown, left } = sprintProjects(ctx.v, ctx.q, work || [])
+  const rows = shown.slice().sort((a, b) => Number(b.open > 0) - Number(a.open > 0) || a.name.localeCompare(b.name))
   const done = rows.reduce((t, w) => t + w.done, 0), all = done + rows.reduce((t, w) => t + w.open, 0)
   return (
     <div className="rm-card">
@@ -144,12 +146,12 @@ function SprintStatus({ ctx }: { ctx: Ctx }) {
       </div>
       {!cy ? <div className="rm-muted" style={{ fontSize: 13 }}>No active cycle in Linear right now.</div>
         : !work ? <div className="rm-muted" style={{ fontSize: 13 }}>The projects in this cycle appear after the next Linear sync.</div>
-          : !rows.length ? <div className="rm-muted" style={{ fontSize: 13 }}>No project has issues scheduled in this cycle yet.</div>
+          : !rows.length ? <div className="rm-muted" style={{ fontSize: 13 }}>No project in the {ctx.q.qName} initiative has issues scheduled in this cycle yet.</div>
             : <>
               <p className="rm-headline"><b>{done} of {all}</b> issues done across {rows.length} project{rows.length === 1 ? '' : 's'}.</p>
               {rows.map(w => {
                 const total = w.done + w.open, pct = total ? Math.round(w.done / total * 100) : 0
-                const known = ctx.P.some(p => p.id === w.id)
+                const known = ctx.v.linear.has(w.id)
                 return (
                   <div key={w.id} className="rm-cwrow">
                     <span className="cwname">{known ? <button type="button" className="rm-lk" onClick={() => ctx.open({ kind: 'project', id: w.id })}>{w.name}</button> : w.name}</span>
@@ -159,7 +161,10 @@ function SprintStatus({ ctx }: { ctx: Ctx }) {
                 )
               })}
             </>}
-      {cy && <div className="rm-src">Projects with at least one issue scheduled in Linear cycle {cy.number}. Issues in other cycles, or in none, are left out.</div>}
+      {cy && work && <div className="rm-src">
+        Projects in the {ctx.q.qName} initiative that have at least one issue scheduled in Linear cycle {cy.number}. Issues in other cycles, or in none, are left out.
+        {left.length > 0 && <> Also in cycle {cy.number} but not in the {ctx.q.qName} initiative, so left out: {left.map(w => w.name).join(', ')}. Add them to the initiative in Linear to include them.</>}
+      </div>}
     </div>
   )
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Doc } from '../../lib/roadmap/logic'
 import {
-  ALIGN, CONF, HOR, IMPACT, STATUS, TEAMS, TRACKS, WORST, candidates, chunkList, fmt, riceScore, safeUrl,
+  ALIGN, CONF, HOR, anyProj, hiddenReason, ruleMisses, IMPACT, STATUS, TEAMS, TRACKS, WORST, candidates, chunkList, fmt, riceScore, safeUrl,
 } from '../../lib/roadmap/logic'
 import type { Ctx, DrawerState } from './ui'
 import { ConfirmModal, ExtLink, Modal, StatusChip } from './ui'
@@ -98,7 +98,11 @@ function ChunkDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
 
 // ---------- Linear project ----------
 function ProjectDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
-  const r = ctx.P.find(x => x.id === id)
+  // A project the Roadmap and Board keep off (not in the quarter initiative, no dates, Backlog...) can still be opened from the
+  // sprint card; the drawer then says why it is not on them.
+  const onPage = ctx.P.find(x => x.id === id)
+  const r = onPage || anyProj(ctx.v, ctx.q, id)
+  const whyOff = !onPage && r ? (hiddenReason(r, ctx.v.overrides.get(r.id), ctx.q) === 'hand' ? ['Hidden by hand'] : ruleMisses(r, ctx.q)) : []
   const [team, setTeam] = useState(r?.team || 'none')
   const [to, setTo] = useState(r?.chunk || '')
   const [confirmHide, setConfirmHide] = useState(false)
@@ -134,6 +138,7 @@ function ProjectDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
         <StatusChip s={r.status} />
         {r.trackFrom !== 'linear' && r.kind !== 'bucket' && <span className="rm-chip sug">Track suggested: add the {t ? t.t + ' ' + t.n : 'track'} label in Linear</span>}
       </div>
+      {!onPage && <div className="rm-alert" role="status"><div><strong>Not on the Roadmap or Board</strong>{whyOff.join(' · ') || 'Hidden.'}. Fix it in Linear and the next sync brings it in.</div></div>}
       <div className="rm-why"><small>Why this status</small>{r.why}
         {total > 0 && <>
           <div className="rm-prog" aria-label={`${pct}% of issues closed`}><i style={{ width: pct + '%' }} /></div>
@@ -151,7 +156,7 @@ function ProjectDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
       {(r.milestones || []).length > 0 && <ul className="rm-kids">{r.milestones.map((m: Doc, i: number) =>
         <li key={i}><span>{(+m.progress || 0) >= 100 ? '✓' : '◇'} {m.name}</span><span style={{ color: '#323232' }}>{m.target ? fmt(m.target) + ' · ' : ''}{+m.progress || 0}%</span></li>)}</ul>}
       {!r.target && !['done', 'canceled'].includes(r.status) && <p style={{ fontSize: 12, color: '#323232', margin: '12px 0 0' }}>Projects should have an end date. If this is ongoing work, it's better as a label or a saved view in Linear.</p>}
-      {ctx.canEdit && (
+      {ctx.canEdit && onPage && (
         <form className="rm-form" onSubmit={save} noValidate>
           <label>Delivery team<select value={team} onChange={e => setTeam(e.target.value)}>{Object.entries(TEAMS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
           {r.initiative
@@ -164,7 +169,7 @@ function ProjectDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
           <div className="full rm-actions"><button type="button" className="rm-btn rm-btn--ghost" onClick={ctx.closeDrawer}>Cancel</button><button type="submit" className="rm-btn">Save</button></div>
         </form>
       )}
-      {ctx.canEdit && (
+      {ctx.canEdit && onPage && (
         <div className="rm-delrow">
           <span>Wrongly pulled in from Linear? Hide it here. It stays in Linear and you can restore it any time.</span>
           <button type="button" className="rm-btn rm-btn--danger" onClick={() => setConfirmHide(true)}>Hide from the roadmap</button>

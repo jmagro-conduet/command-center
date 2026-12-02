@@ -74,6 +74,28 @@ test('quarterCheck reconciles the page against Linear: tied, shown, hidden; canc
   assert.deepEqual(R.quarterCheck(v, R.allProj(v, Q4), '2027 Q1'), { inLinear: 0, shown: 0, hidden: 0 })
 })
 
+test('Status this sprint: a project needs the quarter initiative AND an issue in the cycle; the rest are listed as left out', () => {
+  const v = R.emptyView()
+  v.linear.set('P-1', proj({ id: 'P-1', name: 'In Q4', initiatives: ['2026 Q4'] }))
+  v.linear.set('P-2', proj({ id: 'P-2', name: 'Not in Q4', initiatives: ['2026 Q3'] }))
+  v.linear.set('P-3', proj({ id: 'P-3', name: 'Backlog but in Q4', state: 'backlog', start: '', target: '', initiatives: ['2026 Q4'] }))
+  const work = [{ id: 'P-1', name: 'In Q4' }, { id: 'P-2', name: 'Not in Q4' }, { id: 'P-3', name: 'Backlog but in Q4' }, { id: 'P-9', name: 'Not stored' }, { id: 'none', name: 'Not in a project' }]
+  const s = R.sprintProjects(v, Q4, work)
+  assert.deepEqual(s.shown.map(w => w.name), ['In Q4', 'Backlog but in Q4'])      // status and dates do not matter here, only initiative + cycle
+  assert.deepEqual(s.left.map(w => w.name), ['Not in Q4', 'Not stored'])
+  assert.deepEqual(R.sprintProjects(v, Q4, []), { shown: [], left: [] })
+})
+
+test('a project kept off the page can still be opened as a project, and the rule says why', () => {
+  const v = R.emptyView()
+  v.linear.set('P-3', proj({ id: 'P-3', state: 'backlog', initiatives: [] }))
+  assert.equal(R.allProj(v, Q4).length, 0)
+  const p = R.anyProj(v, Q4, 'P-3')
+  assert.equal(p.id, 'P-3'); assert.ok(typeof p.status === 'string')
+  assert.equal(R.anyProj(v, Q4, 'nope'), null)
+  assert.equal(R.ruleMisses(p, Q4).length, 2)
+})
+
 test('running logs are exempt: they are ongoing and have no dates', () => {
   assert.deepEqual(R.ruleMisses(proj({ kind: 'bucket', state: 'planned', start: '', target: '', initiatives: [] }), Q4), [])
 })

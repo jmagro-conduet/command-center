@@ -213,18 +213,37 @@ export function hiddenProj(v: ViewData, q: Pick<Quarter, 'qName'>): HiddenProj[]
   return out.sort((a, b) => a.name.localeCompare(b.name))
 }
 
+function toProj(v: ViewData, q: Quarter, gi: Doc[], p: Doc): Proj {
+  const o = v.overrides.get(p.id) || ({} as Doc)
+  const r: any = Object.assign({}, p, { team: o.team || p.team || 'none', teamFrom: o.team ? 'set' : p.teamFrom })
+  const [s, why] = projectStatus(r, q); r.status = s; r.why = why
+  const hits = (r.initiatives || []).map((n: string) => gi.find(i => i.name === n)).filter(Boolean)
+    .sort((a: Doc, b: Doc) => (b.parent ? 1 : 0) - (a.parent ? 1 : 0))
+  r.initiative = hits[0] ? hits[0].id : ''
+  r.chunk = hits[0] ? 'i-' + hits[0].id : chunkOf(v, r)
+  return r as Proj
+}
+
 export function allProj(v: ViewData, q: Quarter): Proj[] {
   const gi = goalInits(v)
-  return [...v.linear.values()].filter(p => !hiddenReason(p, v.overrides.get(p.id), q)).map(p => {
-    const o = v.overrides.get(p.id) || ({} as Doc)
-    const r: any = Object.assign({}, p, { team: o.team || p.team || 'none', teamFrom: o.team ? 'set' : p.teamFrom })
-    const [s, why] = projectStatus(r, q); r.status = s; r.why = why
-    const hits = (r.initiatives || []).map((n: string) => gi.find(i => i.name === n)).filter(Boolean)
-      .sort((a: Doc, b: Doc) => (b.parent ? 1 : 0) - (a.parent ? 1 : 0))
-    r.initiative = hits[0] ? hits[0].id : ''
-    r.chunk = hits[0] ? 'i-' + hits[0].id : chunkOf(v, r)
-    return r as Proj
-  })
+  return [...v.linear.values()].filter(p => !hiddenReason(p, v.overrides.get(p.id), q)).map(p => toProj(v, q, gi, p))
+}
+
+/** Any synced project as the page models it, shown on the Roadmap and Board or not. Used to open a project that is kept off them. */
+export function anyProj(v: ViewData, q: Quarter, id: string): Proj | null {
+  const p = v.linear.get(id)
+  return p ? toProj(v, q, goalInits(v), p) : null
+}
+
+/**
+ * "Status this sprint": the projects that are BOTH tied to the quarter's initiative (for example 2026 Q4) AND have an issue
+ * scheduled in the active cycle. `left` are projects with cycle issues that are not in the initiative, so the page can say what it
+ * left out. Issues with no project (id 'none') are not projects and are dropped from both.
+ */
+export function sprintProjects<T extends { id: string }>(v: ViewData, q: Pick<Quarter, 'qName'>, work: T[]): { shown: T[]; left: T[] } {
+  const rows = work.filter(w => w.id !== 'none')
+  const inQuarter = (w: T) => { const p = v.linear.get(w.id); return !!p && tiedToQuarter(p, q.qName) }
+  return { shown: rows.filter(inQuarter), left: rows.filter(w => !inQuarter(w)) }
 }
 
 // ---------- pieces of work ----------
