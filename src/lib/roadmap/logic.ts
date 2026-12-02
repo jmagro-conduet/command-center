@@ -158,9 +158,15 @@ function toProj(v: ViewData, q: Quarter, p: Doc): Proj {
  */
 export const SHOWN_STATES = ['planned', 'started', 'completed']
 
-/** The projects in the initiative being viewed that are in one of those statuses. Nothing else decides what shows. */
+/** A project is only ready for the Roadmap once Linear has both a start date and a target date for it. */
+export const hasDates = (p: Doc): boolean => !!String(p.start || '').trim() && !!String(p.target || '').trim()
+
+/**
+ * The projects shown for the initiative being viewed: in that initiative, in one of the statuses above, with a start and a target date.
+ * Nothing else decides what shows. A project missing any of these is simply not listed; fix it in Linear and the next sync brings it in.
+ */
 export function allProj(v: ViewData, q: Quarter, initiative: string): Proj[] {
-  return [...v.linear.values()].filter(p => tiedToInitiative(p, initiative) && SHOWN_STATES.includes(String(p.state))).map(p => toProj(v, q, p))
+  return [...v.linear.values()].filter(p => tiedToInitiative(p, initiative) && SHOWN_STATES.includes(String(p.state)) && hasDates(p)).map(p => toProj(v, q, p))
 }
 
 /** "Status this sprint": the work scheduled in the active cycle, limited to the projects being shown. Issues with no project are dropped. */

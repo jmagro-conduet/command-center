@@ -13,7 +13,7 @@ export default function About({ open, onToggle }: { open: boolean; onToggle: (o:
           <dt><span className="rm-st rm-st-nodate">No target date</span></dt><dd>In progress with no target in Linear, so on track can't be judged.</dd>
           <dt><span className="rm-st rm-st-stale">Stale in Linear</span></dt><dd>Target passed with no work this quarter. Close it or re-date it.</dd>
           <dt><span className="rm-st rm-st-close">Ready to close</span></dt><dd>Every issue is done but the project is still open.</dd>
-          <dt>Which projects show</dt><dd>The projects in the Linear initiative selected in the menu at the top that are Planned, In Progress, In Testing or Completed. Backlog and Cancelled projects never show. Use Add new initiative in that menu to add another initiative from Linear, such as 2027 Q1.</dd>
+          <dt>Which projects show</dt><dd>The projects in the Linear initiative selected in the menu at the top that are Planned, In Progress, In Testing or Completed and have both a start and a target date in Linear. Backlog, Cancelled and undated projects never show. Use Add new initiative in that menu to add another initiative from Linear, such as 2027 Q1.</dd>
           <dt>Families</dt><dd>On the Roadmap, projects that share a name are nested under it, for example every Modo project under Modo. A project that is on its own stays on its own row.</dd>
         </dl></div>
         <div className="rm-def"><h4>Where the data comes from</h4><dl>

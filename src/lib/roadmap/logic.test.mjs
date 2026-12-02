@@ -7,16 +7,20 @@ const Q4 = R.makeQuarter(new Date('2026-12-01T12:00:00'))
 const proj = (over = {}) => ({ id: 'P-1', name: 'Thing', state: 'started', statusName: 'In Progress', kind: 'project', start: '2026-11-01', target: '2026-12-30', initiatives: ['2026 Q4'], url: 'https://linear.app/x', ...over })
 const viewOf = (...ps) => { const v = R.emptyView(); ps.forEach(p => v.linear.set(p.id, p)); return v }
 
-test('the rule: in the initiative being viewed AND Planned, In Progress, In Testing or Completed. Backlog and Cancelled never show', () => {
+test('the rule: in the initiative being viewed AND Planned, In Progress, In Testing or Completed AND a start and a target date', () => {
   const v = viewOf(
     proj({ id: 'a', name: 'In Progress' }), proj({ id: 'a2', name: 'In Testing', statusName: 'In Testing' }),
-    proj({ id: 'p', name: 'Planned no dates', state: 'planned', statusName: 'Planned', start: '', target: '' }), proj({ id: 'x', name: 'Completed', state: 'completed', statusName: 'Completed' }),
+    proj({ id: 'p', name: 'Planned dated', state: 'planned', statusName: 'Planned' }), proj({ id: 'x', name: 'Completed', state: 'completed', statusName: 'Completed' }),
+    proj({ id: 'n1', name: 'Planned no dates', state: 'planned', statusName: 'Planned', start: '', target: '' }),
+    proj({ id: 'n2', name: 'No target', start: '2026-11-01', target: '' }), proj({ id: 'n3', name: 'No start', start: '', target: '2026-12-30' }),
+    proj({ id: 'n4', name: 'Completed no target', state: 'completed', statusName: 'Completed', target: '' }),
     proj({ id: 'b', name: 'Backlog', state: 'backlog', statusName: 'Backlog' }), proj({ id: 'c', name: 'Cancelled', state: 'canceled', statusName: 'Canceled' }),
     proj({ id: 'd', name: 'Other quarter', initiatives: ['2026 Q3'] }), proj({ id: 'e', name: 'No initiative', initiatives: [] }))
-  assert.deepEqual(R.allProj(v, Q4, '2026 Q4').map(p => p.name), ['In Progress', 'In Testing', 'Planned no dates', 'Completed'])     // dates are not required
+  assert.deepEqual(R.allProj(v, Q4, '2026 Q4').map(p => p.name), ['In Progress', 'In Testing', 'Planned dated', 'Completed'])
   assert.deepEqual(R.allProj(v, Q4, '2026 Q3').map(p => p.name), ['Other quarter'])
   assert.deepEqual(R.allProj(v, Q4, '2027 Q1'), [])
   assert.deepEqual(R.SHOWN_STATES, ['planned', 'started', 'completed'])
+  assert.equal(R.hasDates({ start: ' ', target: '2026-12-30' }), false); assert.equal(R.hasDates({ start: '2026-11-01', target: '2026-12-30' }), true)
 })
 
 test('initiative names match loosely on spacing and case', () => {
