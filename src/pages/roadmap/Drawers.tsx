@@ -166,7 +166,6 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
   const c = candidates(ctx.v, ctx.P).find(x => x.key === id)
   const r: Doc = (c?.r as Doc) || ({} as Doc)
   const it = c && c.ref.type === 'item' ? ctx.v.items.get(c.ref.id) : null
-  const lp = c && c.ref.type === 'linear' ? ctx.P.find(p => p.id === c.ref.id) : null
   const s = (k: string) => (r[k] != null ? String(r[k]) : '')
   const [f, setF] = useState({
     reach: s('reach'), impact: s('impact'), conf: s('conf'), effort: s('effort'),
@@ -260,7 +259,6 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
         {it && it.note && <><dt>Notes</dt><dd>{it.note}</dd></>}
         {it && it.reason && <><dt>Why parked</dt><dd>{it.reason}</dd></>}
         {it && safeUrl(it.docUrl) && <><dt>Document</dt><dd><ExtLink href={it.docUrl}>Open the full doc ↗</ExtLink></dd></>}
-        {lp && safeUrl(lp.url) && <><dt>Linear</dt><dd><ExtLink href={lp.url}>Open the project in Linear ↗</ExtLink></dd></>}
         <dt>RICE</dt><dd>{c.score != null ? `Score ${c.score.toFixed(1)} (R ${r.reach} · I ${r.impact} · C ${r.conf}% · E ${r.effort})` : 'Not scored'}{r.scoredAt && <span style={{ color: '#323232' }}> · updated {fmt(String(r.scoredAt).slice(0, 10))}</span>}</dd>
         {c.must && <><dt>Must have because</dt><dd>{r.mustReason || ''}</dd><dt>Aligned to</dt><dd>{ALIGN[r.mustAlign] || ''}{r.mustAlignDetail ? ': ' + r.mustAlignDetail : ''}{r.mustAt && <span style={{ color: '#323232' }}> · set {fmt(String(r.mustAt).slice(0, 10))}</span>}</dd></>}
       </dl>

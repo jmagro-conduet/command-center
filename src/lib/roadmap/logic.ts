@@ -272,20 +272,17 @@ export interface Candidate {
   ref: { type: 'linear' | 'item'; id: string }; r: Doc | Record<string, any>; score: number | null; must: boolean
 }
 export function candidates(v: ViewData, P: Proj[]): Candidate[] {
-  const lin = P.filter(p => p.status === 'planned' && p.kind !== 'bucket')
+  // Future Focus is for ideas and backlog submitted in the Hub. Linear projects are not listed: they have no
+  // submission to brief or score. An idea whose title matches a Linear project has moved into Linear and leaves the board.
   const names = new Set(P.map(p => norm(p.name)))
   const mi = [...v.items.values()].filter(it => ['idea', 'next', 'later', 'parked'].includes(it.horizon) && it.theme !== 'customers' && !names.has(norm(it.title)))
-  const fromLinear: Candidate[] = lin.map(p => ({
-    key: 'lin-' + p.id, title: p.name, src: 'Linear · ' + (p.initiatives && p.initiatives.length ? p.initiatives.join(', ') : p.state),
-    parked: false, lead: p.lead || '', added: p.createdAt || '', ref: { type: 'linear' as const, id: p.id }, r: {}, score: null, must: false,
-  }))
   const fromItems: Candidate[] = mi.map(it => ({
     key: it.id, title: it.title,
     src: (it.horizon === 'parked' ? 'Parked' : HOR[it.horizon]) + (it.source === 'deck' ? ' · ELT proposal' : it.source === 'meeting' ? ' · added in a meeting' : it.source === 'news' ? ' · from industry news' : ' · Miro'),
     parked: it.horizon === 'parked', lead: it.owner && it.owner !== 'Owner TBC' ? it.owner : '', added: addedOf(it),
     ref: { type: 'item' as const, id: it.id }, r: {}, score: null, must: false,
   }))
-  const C = fromLinear.concat(fromItems)
+  const C = fromItems
   C.forEach(c => { const r = v.rice.get(c.key) || {}; c.r = r; c.score = riceScore(r); c.must = !!(r as Doc).mustHave })
   return C.sort((a, b) => (Number(b.must) - Number(a.must)) || (b.score ?? -1) - (a.score ?? -1) || (Number(a.parked) - Number(b.parked)) || a.title.localeCompare(b.title))
 }

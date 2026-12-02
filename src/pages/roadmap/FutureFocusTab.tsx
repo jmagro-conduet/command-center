@@ -107,7 +107,7 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
   return (
     <div className="rm-sec">
       <div className="rm-sec-head">
-        <div><h2>Future Focus</h2><p>Work we could pick up next, ranked by RICE score. Only what sits above the line is committed for the next slot of capacity. Score items before quarterly planning so a change in plans (a slot opening up, a new customer ask) is a quick re-rank, not a new estimating session.</p></div>
+        <div><h2>Future Focus</h2><p>Ideas and backlog we could pick up next, ranked by RICE score. Work already in Linear lives on the other tabs, not here. Only what sits above the line is committed for the next slot of capacity. Score items before quarterly planning so a change in plans (a slot opening up, a new customer ask) is a quick re-rank, not a new estimating session.</p></div>
         {ctx.canEdit && !ideaOpen && <button type="button" className="rm-btn rm-btn--sm" onClick={() => setIdeaOpen(true)}>Add an idea</button>}
       </div>
       {ctx.canEdit && ideaOpen && <IdeaModal ctx={ctx} onClose={() => setIdeaOpen(false)} />}
