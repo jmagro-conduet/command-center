@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { Doc, Quarter, Row } from '../../lib/roadmap/logic'
 import {
   D, DAY, KRSTATUS, STATUS, TRACKS, NO_TRACK, doneThisQ, fmt, fmtDT, sprintProjects, stageOf, swatch, xPct, qLabelOf,
@@ -82,7 +83,15 @@ function Effort({ ctx }: { ctx: Ctx }) {
 }
 
 function Gantt({ ctx }: { ctx: Ctx }) {
-  const { rows, q } = ctx
+  const { q } = ctx
+  // Families (Modo, ...) start collapsed to one row; the chevron opens the projects nested under it.
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
+  const toggle = (id: string) => setOpenGroups(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  let parent = ''
+  const rows = ctx.rows.filter(r => {
+    if (r.depth === 0) { parent = r.kind === 'group' ? r.id : ''; return true }
+    return openGroups.has(parent)
+  })
   return (
     <div className="rm-sec">
       <div className="rm-sec-head">
@@ -103,8 +112,12 @@ function Gantt({ ctx }: { ctx: Ctx }) {
           {rows.map(c => {
             const msl = (c.milestones || []).filter(m => m.target && D(m.target)! >= q.qStart && D(m.target)! < q.qEnd)
             return [
-              <button key={c.id + 'k'} type="button" className={`rm-ck ${c.depth ? 'sub' : ''}`} onClick={() => ctx.open(c.kind === 'group' ? { kind: 'group', id: c.id } : { kind: 'project', id: c.id })}>
-                <span className="rm-ck-n"><i style={{ background: swatch(c.track) }} /><span className="rm-ck-t">{c.name}</span>
+              <button key={c.id + 'k'} type="button" className={`rm-ck ${c.depth ? 'sub' : ''}`} aria-expanded={c.kind === 'group' ? openGroups.has(c.id) : undefined}
+                onClick={() => c.kind === 'group' ? toggle(c.id) : ctx.open({ kind: 'project', id: c.id })}>
+                <span className="rm-ck-n">
+                  {c.kind === 'group' && (openGroups.has(c.id) ? <ChevronDown size={14} strokeWidth={1.5} /> : <ChevronRight size={14} strokeWidth={1.5} />)}
+                  <i style={{ background: swatch(c.track) }} /><span className="rm-ck-t">{c.name}</span>
+                  {c.kind === 'group' && <span className="rm-muted" style={{ fontSize: 12, fontWeight: 400 }}>{c.members.length}</span>}
                   <span className={`rm-sdot rm-sd-${c.status}`} title={STATUS[c.status]} aria-label={STATUS[c.status]} /></span>
               </button>,
               <div key={c.id + 'g'} className="rm-gcell">
