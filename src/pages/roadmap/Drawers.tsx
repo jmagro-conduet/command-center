@@ -10,7 +10,7 @@ import { saveErr, newsWrite } from './helpers'
 import { ActChip, CatChip } from './NewsTab'
 import { IntakeFields } from './IdeaForm'
 import type { Intake } from '../../lib/roadmap/intake'
-import { ASKER_TYPES, IMPACT_LEVELS, IMPACT_LEVERS, cleanIntake, emptyIntake, jtbdSentence, missingIntake } from '../../lib/roadmap/intake'
+import { ASKER_TYPES, IMPACT_LEVELS, IMPACT_LEVERS, cleanIntake, emptyIntake, jtbdSentence, missingIntake, operatorsAffected } from '../../lib/roadmap/intake'
 
 const nowIso = () => new Date().toISOString()
 const krAll = (ctx: Ctx): Doc[] => ((ctx.v.meta && ctx.v.meta.objectives) || []).flatMap((o: Doc) => (o.krs || []).map((k: Doc) => Object.assign({ obj: o.name }, k)))
@@ -248,7 +248,8 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
       {it && ctx.canEdit && lacking.length === 0 && <div className="rm-dactions"><button type="button" className="rm-btn rm-btn--ghost" onClick={() => setMode('edit')}>Edit details</button></div>}
       <dl className="rm-facts">
         <dt>Lead</dt><dd>{c.lead || 'Not set'}</dd>
-        {iv && iv.problem && <><dt>Problem</dt><dd>{iv.problem}</dd></>}
+        {iv && iv.problem && <><dt>Problem</dt><dd>{iv.problem}{iv.jtbdWho ? <span style={{ color: '#323232' }}> · felt by {iv.jtbdWho === 'player' ? 'players' : 'operators'}</span> : null}</dd></>}
+        {operatorsAffected(iv) && <><dt>Operators affected</dt><dd>{operatorsAffected(iv)}</dd></>}
         {iv && (iv.painFreq || iv.painScale || iv.painCost) && <><dt>Pain today</dt><dd>{[iv.painFreq && 'How often: ' + iv.painFreq, iv.painScale && 'Touches: ' + iv.painScale, iv.painCost && 'Costs: ' + iv.painCost].filter(Boolean).join(' · ')}</dd></>}
         {iv && iv.askerName && <><dt>Asked by</dt><dd>{lab(ASKER_TYPES, iv.askerType)}: {iv.askerName}</dd></>}
         {iv && iv.evidence && <><dt>Evidence</dt><dd>{iv.evidence}</dd></>}
@@ -266,7 +267,8 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
       {ctx.canEdit && <>
         <form className="rm-form" onSubmit={saveScore} noValidate>
           <div className="full rm-eyebrow" style={{ marginBottom: 0 }}>RICE score</div>
-          <label>Reach · operators next quarter (0 to 10)<input type="number" min="0" step="1" inputMode="decimal" value={f.reach} onChange={set('reach')} placeholder="e.g. 3" /></label>
+          <label>Reach · operators next quarter (0 to 10)<input type="number" min="0" step="1" inputMode="decimal" value={f.reach} onChange={set('reach')} placeholder="e.g. 3" />
+            {operatorsAffected(iv) && <small className="rm-hint">Author said: {operatorsAffected(iv)}</small>}</label>
           <label>Who, specifically<input value={f.reachNote} onChange={set('reachNote')} placeholder="e.g. MODO, Soaring Eagle, BetSaracen" /></label>
           <label>Impact per operator<select value={f.impact} onChange={set('impact')}><option value="">Not set</option>{IMPACT.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
           <label>What changes for them<input value={f.impactNote} onChange={set('impactNote')} placeholder="e.g. cuts escalations on deposits" /></label>

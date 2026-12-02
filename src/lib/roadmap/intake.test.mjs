@@ -67,11 +67,26 @@ test('brief: a complete, scored idea has nothing open and carries the submitted 
   const b = I.buildBrief(briefIn())
   assert.deepEqual(b.open, [])
   assert.equal(b.sections[0].text, 'Operators escalate every failed deposit by hand.')
-  assert.deepEqual(b.sections[0].rows.map(r => r[0]), ['How often', 'Touches', 'Costs today'])
+  assert.deepEqual(b.sections[0].rows.map(r => r[0]), ['Felt by', 'How often', 'Touches', 'Costs today'])
+  assert.deepEqual(b.sections[0].rows[0], ['Felt by', 'Players'])
   assert.ok(b.sections.find(s => s.h === 'Customer story').text.startsWith('When a deposit fails'))
   const sc = Object.fromEntries(b.sections.find(s => s.h === 'Scoring and sizing').rows)
   assert.equal(sc.Reach, '3 of 10 operators (MODO, SE)'); assert.equal(sc.Confidence, '80%'); assert.equal(sc.Effort, '4 engineer-sprints'); assert.equal(sc['RICE score'], '1.2'); assert.equal(sc.Rank, '3 of 39')
   assert.equal(b.meta, 'Idea · submitted by a@b.co · added 1 Dec 2026')
+})
+
+test('operators affected is optional, reads as scope plus names, and shows in the brief', () => {
+  assert.equal(I.operatorsAffected(full()), '')
+  assert.equal(I.operatorsAffected({ opsScope: 'all' }), 'All operators')
+  assert.equal(I.operatorsAffected({ opsScope: 'some', opsWho: ' MODO, Soaring Eagle ' }), 'Some operators: MODO, Soaring Eagle')
+  assert.equal(I.operatorsAffected({ opsScope: 'one', opsWho: 'MODO' }), 'One operator: MODO')
+  assert.equal(I.operatorsAffected({ opsWho: 'MODO' }), 'MODO')
+  assert.equal(I.operatorsAffected(null), '')
+  assert.deepEqual(I.missingIntake({ ...full(), opsScope: '', opsWho: '' }), [])      // never required
+  const d = I.ideaDoc({ ...full(), opsScope: 'some', opsWho: 'MODO, SE' }, 'x', null, 'n', 1)
+  assert.equal(d.intake.opsScope, 'some'); assert.equal(d.intake.opsWho, 'MODO, SE')
+  const b = I.buildBrief(briefIn({ intake: { ...full(), opsScope: 'all' } }))
+  assert.deepEqual(b.sections[0].rows.slice(0, 2), [['Felt by', 'Players'], ['Operators', 'All operators']])
 })
 
 test('brief: lists what is still open - missing submission fields and unset RICE inputs', () => {

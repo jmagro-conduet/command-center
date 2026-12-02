@@ -5,11 +5,14 @@
 export const TRACK_KEYS = ['inbound', 'core', 'ops', 'growth', 'expansion'] as const
 export const ASKER_TYPES: [string, string][] = [['client', 'Client'], ['prospect', 'Prospect'], ['internal', 'Internal team']]
 export const WHO_OPTS: [string, string][] = [['player', 'player'], ['operator', 'operator']]
+/** How many of our operators feel the problem. Optional: it sizes Reach (operators, 0 to 10) without making old ideas incomplete. */
+export const OPS_SCOPES: [string, string][] = [['all', 'All operators'], ['some', 'Some operators'], ['one', 'One operator']]
 export const IMPACT_LEVELS: [string, string][] = [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']]
 export const IMPACT_LEVERS: [string, string][] = [['revenue', 'Revenue'], ['retention', 'Retention'], ['cost', 'Cost'], ['risk', 'Risk']]
 
 export interface Intake {
   problem: string; painFreq: string; painScale: string; painCost: string
+  opsScope: string; opsWho: string          // optional: which operators feel it
   askerType: string; askerName: string
   evidence: string
   jtbdWhen: string; jtbdWho: string; jtbdJob: string; jtbdOutcome: string
@@ -19,7 +22,7 @@ export interface Intake {
 }
 
 export const emptyIntake = (): Intake => ({
-  problem: '', painFreq: '', painScale: '', painCost: '', askerType: '', askerName: '', evidence: '',
+  problem: '', painFreq: '', painScale: '', painCost: '', opsScope: '', opsWho: '', askerType: '', askerName: '', evidence: '',
   jtbdWhen: '', jtbdWho: 'operator', jtbdJob: '', jtbdOutcome: '', solution: '', impactLevel: '', impactLever: '', track: '',
 })
 
@@ -59,6 +62,15 @@ export function missingIntake(f: Partial<Intake> | null | undefined): { key: key
     return !!allowed && !allowed.includes(v)
   }).map(([key, label]) => ({ key, label }))
 }
+
+/** "All operators", "Some operators: MODO, Soaring Eagle" or "" when the author did not say. */
+export function operatorsAffected(f: Partial<Intake> | null | undefined): string {
+  const src = f || {}
+  const scope = OPS_LABEL[clean(src.opsScope)] || ''
+  const who = clean(src.opsWho)
+  return scope ? (who ? `${scope}: ${who}` : scope) : who
+}
+const OPS_LABEL: Record<string, string> = Object.fromEntries(OPS_SCOPES)
 
 /** "When [situation], [player / operator] wants to [job], so they can [outcome]." */
 export function jtbdSentence(f: Partial<Intake>): string {
@@ -124,6 +136,8 @@ export function buildBrief(i: BriefInput): Brief {
   const NONE = 'Not provided'
 
   const pain: [string, string][] = []
+  if (has(n.problem) && has(n.jtbdWho)) pain.push(['Felt by', clean(n.jtbdWho) === 'player' ? 'Players' : 'Operators'])
+  if (operatorsAffected(n)) pain.push(['Operators', operatorsAffected(n)])
   if (has(n.painFreq)) pain.push(['How often', clean(n.painFreq)])
   if (has(n.painScale)) pain.push(['Touches', clean(n.painScale)])
   if (has(n.painCost)) pain.push(['Costs today', clean(n.painCost)])

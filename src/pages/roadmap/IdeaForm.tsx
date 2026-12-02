@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext'
 import { TRACKS, newId } from '../../lib/roadmap/logic'
 import type { Intake } from '../../lib/roadmap/intake'
 import {
-  ASKER_TYPES, IMPACT_LEVELS, IMPACT_LEVERS, TRACK_KEYS, WHO_OPTS, emptyIntake, ideaDoc, jtbdSentence, missingIntake,
+  ASKER_TYPES, IMPACT_LEVELS, IMPACT_LEVERS, OPS_SCOPES, TRACK_KEYS, WHO_OPTS, emptyIntake, ideaDoc, jtbdSentence, missingIntake,
 } from '../../lib/roadmap/intake'
 import type { Ctx } from './ui'
 import { Modal } from './ui'
@@ -25,14 +25,25 @@ export function IntakeFields({ f, set, bad }: { f: Intake; set: Setter; bad: Set
       <option value="">{blank}</option>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
     </select>)
   const story = jtbdSentence(f)
+  const player = f.jtbdWho === 'player'
   return (
     <>
       <div className="full rm-eyebrow" style={{ marginBottom: 0 }}>1 · Problem or opportunity</div>
+      <div className="full rm-whofeels">
+        <span id="rm-whofeels">Who feels this</span>
+        <div className="rm-seg" role="group" aria-labelledby="rm-whofeels">
+          {WHO_OPTS.map(([v, l]) => <button key={v} type="button" aria-pressed={f.jtbdWho === v} onClick={() => set('jtbdWho', v)}>{l === 'player' ? 'Player' : 'Operator'}</button>)}
+        </div>
+        <small>{player ? 'A player-level problem still needs sizing by operator below, because Reach counts operators.' : 'An operator-level problem: say how many operators have it below.'}</small>
+      </div>
       <label className="full">What is happening today (a sentence or two)
-        <textarea value={f.problem} onChange={txt('problem')} style={hi('problem')} aria-invalid={bad.has('problem')} placeholder="e.g. Operators escalate every failed deposit by hand, so players wait hours for an answer" /></label>
-      <label>How often it happens<input value={f.painFreq} onChange={txt('painFreq')} style={hi('painFreq')} placeholder="e.g. daily, about 40 times a week" /></label>
-      <label>How many players, operators or tickets it touches<input value={f.painScale} onChange={txt('painScale')} style={hi('painScale')} placeholder="e.g. 3 operators, 120 tickets a month" /></label>
-      <label className="full">Time or money it costs today (rough numbers are fine)<input value={f.painCost} onChange={txt('painCost')} style={hi('painCost')} placeholder="e.g. about 10 agent hours a week, or $4k a month in refunds" /></label>
+        <textarea value={f.problem} onChange={txt('problem')} style={hi('problem')} aria-invalid={bad.has('problem')}
+          placeholder={player ? 'e.g. Players whose deposit fails get no reason and wait hours for an answer' : 'e.g. Operators only see summary data and need someone to dig in when something looks off'} /></label>
+      <label>Operators affected{pick('opsScope', OPS_SCOPES, 'Choose (optional)')}</label>
+      <label>Which ones<input value={f.opsWho} onChange={txt('opsWho')} placeholder={f.opsScope === 'all' ? 'Optional, e.g. all 10 live operators' : f.opsScope === 'one' ? 'e.g. MODO' : 'e.g. MODO, Soaring Eagle, BetSaracen'} /></label>
+      <label>How often it happens<input value={f.painFreq} onChange={txt('painFreq')} style={hi('painFreq')} placeholder={player ? 'e.g. daily, about 40 times a week' : 'e.g. every month end, or on every launch'} /></label>
+      <label>{player ? 'How many players or tickets it touches' : 'How much it touches for each operator'}<input value={f.painScale} onChange={txt('painScale')} style={hi('painScale')} placeholder={player ? 'e.g. about 120 tickets a month, 40 players' : 'e.g. 3 staff, about 15 manual reports a month'} /></label>
+      <label className="full">Time or money it costs today (rough numbers are fine)<input value={f.painCost} onChange={txt('painCost')} style={hi('painCost')} placeholder={player ? 'e.g. about 10 agent hours a week, or $4k a month in refunds' : 'e.g. about 10 staff hours a week, or a renewal at risk'} /></label>
 
       <div className="full rm-eyebrow" style={{ marginTop: 6, marginBottom: 0 }}>2 · Who's asking</div>
       <label>Type{pick('askerType', ASKER_TYPES)}</label>
@@ -44,9 +55,8 @@ export function IntakeFields({ f, set, bad }: { f: Intake; set: Setter; bad: Set
 
       <div className="full rm-eyebrow" style={{ marginTop: 6, marginBottom: 0 }}>4 · Customer story</div>
       <label className="full">When (the situation)<input value={f.jtbdWhen} onChange={txt('jtbdWhen')} style={hi('jtbdWhen')} placeholder="e.g. a deposit fails" /></label>
-      <label>Who<select value={f.jtbdWho} onChange={txt('jtbdWho')} style={hi('jtbdWho')}>{WHO_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
       <label>Wants to (the job)<input value={f.jtbdJob} onChange={txt('jtbdJob')} style={hi('jtbdJob')} placeholder="e.g. see why it failed" /></label>
-      <label className="full">So they can (the outcome)<input value={f.jtbdOutcome} onChange={txt('jtbdOutcome')} style={hi('jtbdOutcome')} placeholder="e.g. retry without contacting support" /></label>
+      <label>So they can (the outcome)<input value={f.jtbdOutcome} onChange={txt('jtbdOutcome')} style={hi('jtbdOutcome')} placeholder="e.g. retry without contacting support" /></label>
       {story && <p className="full" style={{ margin: 0, fontSize: 13, color: '#323232' }}>{story}</p>}
 
       <div className="full rm-eyebrow" style={{ marginTop: 6, marginBottom: 0 }}>5 · Proposed solution</div>
