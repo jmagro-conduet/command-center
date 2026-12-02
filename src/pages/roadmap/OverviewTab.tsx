@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Chunk, Doc, Quarter } from '../../lib/roadmap/logic'
 import {
-  D, DAY, KRSTATUS, STATUS, TRACKS, NO_TRACK, doneThisQ, fmt, fmtDT, safeUrl, stageOf, swatch, xPct, qLabelOf,
+  D, DAY, KRSTATUS, STATUS, TEAMS, TEAM_ORDER, TRACKS, NO_TRACK, doneThisQ, fmt, fmtDT, safeUrl, stageOf, swatch, xPct, qLabelOf,
 } from '../../lib/roadmap/logic'
 import type { Ctx } from './ui'
 import { StatusChip } from './ui'
@@ -146,6 +146,47 @@ function SprintStatus({ ctx }: { ctx: Ctx }) {
   const pick = ((sd.focus || []) as string[]).map(id => C.find(c => c.id === id)).filter(Boolean) as Chunk[]
   const act = pick.length ? pick : live.slice().sort((a, b) => (b.inProgress * 3 + b.done) - (a.inProgress * 3 + a.done)).slice(0, 3)
   const sp = v.sync && v.sync.spinach, cy = v.sync && v.sync.cycle
+
+  // This sprint = the work scheduled in the ACTIVE Linear cycle, by project and delivery team. The sync writes it as cycle.work;
+  // before the first sync that carries it, fall through to the older view below.
+  type CycleWork = { id: string; name: string; team: string; done: number; open: number; inProgress: number; blocked: number }
+  const work = cy && Array.isArray(cy.work) ? (cy.work as CycleWork[]) : null
+  if (work && cy) {
+    const done = work.reduce((t, w) => t + w.done, 0), all = done + work.reduce((t, w) => t + w.open, 0)
+    const groups = TEAM_ORDER.map(t => ({ t, rows: work.filter(w => w.team === t) })).filter(g => g.rows.length)
+    return (
+      <div className="rm-card">
+        <div className="rm-sec-head">
+          <div><h2>Status this sprint</h2><p>Cycle {cy.number}, {fmt(cy.start)} to {fmt(cy.end)}.</p></div>
+          {ctx.canEdit && ctx.editing && <button type="button" className="rm-btn rm-btn--ghost rm-btn--sm" onClick={() => ctx.open({ kind: 'sprint' })}>Edit sprint goals</button>}
+        </div>
+        <p className="rm-headline">
+          {all ? <><b>{done} of {all}</b> issues done across {work.length} project{work.length === 1 ? '' : 's'}.</> : 'No issues are scheduled in this cycle yet.'}
+        </p>
+        {sd.summary && <><div className="rm-lbl">Sprint goals</div><p className="rm-sprint-sum">{sd.summary}</p></>}
+        {groups.map(g => (
+          <div key={g.t} className="rm-cwgroup">
+            <div className="rm-lbl">{TEAMS[g.t] || g.t}</div>
+            {g.rows.map(w => {
+              const total = w.done + w.open, pct = total ? Math.round(w.done / total * 100) : 0
+              const known = ctx.P.some(p => p.id === w.id)
+              return (
+                <div key={w.id} className="rm-cwrow">
+                  <span className="cwname">{known ? <button type="button" className="rm-lk" onClick={() => ctx.open({ kind: 'project', id: w.id })}>{w.name}</button> : w.name}</span>
+                  <span className="cwbar" role="img" aria-label={`${pct}% of this sprint's issues closed`}><i style={{ width: pct + '%' }} /></span>
+                  <span className="cwnum">{w.done} of {total} done{w.inProgress ? ` · ${w.inProgress} in progress` : ''}{w.blocked ? ` · ${w.blocked} blocked` : ''}</span>
+                </div>
+              )
+            })}
+          </div>
+        ))}
+        <div className="rm-src">Only issues scheduled in Linear cycle {cy.number} count here. Issues in other cycles, or in none, are left out. {!sd.summary ? 'Add the sprint goals from planning with Edit.'
+          : sd.updatedAt && String(sd.updatedAt).slice(0, 10) < String(cy.start) ? <b>The goals were written on {fmt(sd.updatedAt)}, before this cycle started. Update them for cycle {cy.number}.</b>
+            : `Goals written by hand${sd.updatedAt ? ' on ' + fmt(sd.updatedAt) : ''}.`}</div>
+      </div>
+    )
+  }
+
   const ks = sp && D(sp.date)
   const dates = sd.start
     ? `Sprint ${fmt(sd.start)} to ${fmt(sd.end) || '?'}.` + (cy ? ` Cycle ${cy.number} in Linear: ${cy.done} of ${cy.issues} issues done.` : '')

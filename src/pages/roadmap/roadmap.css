@@ -408,6 +408,15 @@
 @media (prefers-reduced-motion: reduce) { .rm button { transition: none; } }
 @media (max-width: 560px) { .rm-alert { flex-direction: column; align-items: stretch; } }
 
+/* Status this sprint: the active cycle's work by team */
+.rm-cwgroup { margin-top: 14px; }
+.rm-cwrow { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(80px, 1fr) minmax(0, 1.3fr); gap: 14px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.rm-cwrow .cwname { font-weight: 500; min-width: 0; }
+.rm-cwrow .cwbar { height: 6px; border-radius: 100px; background: rgba(0,0,0,0.08); overflow: hidden; }
+.rm-cwrow .cwbar i { display: block; height: 100%; background: var(--primary); }
+.rm-cwrow .cwnum { font-size: 12px; color: #323232; }
+@media (max-width: 640px) { .rm-cwrow { grid-template-columns: 1fr; gap: 4px; } }
+
 /* Page-versus-Linear check line */
 .rm-qcheck { margin: -4px 0 12px; font-size: 13px; color: #323232; }
 .rm-qcheck b { color: #000; font-weight: 600; }

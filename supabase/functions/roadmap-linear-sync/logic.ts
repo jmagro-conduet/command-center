@@ -23,6 +23,7 @@ export interface LIssue {
   projectId: string | null; statusName: string; statusType: string
   assignee: { name?: string | null; email?: string | null } | null
   completedAt: string | null; labels: string[]
+  cycleNumber: number | null   // the team's Linear cycle the issue is scheduled in, if any
 }
 export interface LInitiative {
   id: string; identifier?: string; slugId: string; name: string; status: string; health: string | null
@@ -225,12 +226,36 @@ export function buildInitiativeDoc(i: LInitiative): Record<string, any> {
   }
 }
 
-export function cycleDoc(c: LCycle | null) {
+// ---------- this sprint's work ----------
+// The Roadmap's "Status this sprint" is the work scheduled in the ACTIVE cycle only: its issues, grouped by project, with the
+// delivery team worked out from who the cycle's issues are assigned to. Issues in other cycles, or in none, are left out.
+export interface CycleWorkRow { id: string; name: string; team: string; done: number; open: number; inProgress: number; blocked: number }
+export function cycleWork(issues: LIssue[], cycleNumber: number | null | undefined, project: (projectId: string) => { id: string; name: string } | null): CycleWorkRow[] {
+  if (cycleNumber === null || cycleNumber === undefined) return []
+  const per = new Map<string, { id: string; name: string; done: number; open: number; inProgress: number; blocked: number; assignees: Person[] }>()
+  for (const i of issues) {
+    if (i.cycleNumber !== cycleNumber) continue
+    const { bucket } = bucketIssue(i.statusName, i.statusType)
+    if (bucket === 'ignore') continue
+    const p = i.projectId ? project(i.projectId) : null
+    const key = p ? p.id : 'none'
+    const r = per.get(key) || { id: key, name: p ? p.name : 'Not in a project', done: 0, open: 0, inProgress: 0, blocked: 0, assignees: [] }
+    if (bucket === 'done') r.done++
+    else { r.open++; if (bucket === 'wip') r.inProgress++; if (bucket === 'blocked') r.blocked++ }
+    if (i.assignee) r.assignees.push(i.assignee)
+    per.set(key, r)
+  }
+  return [...per.values()]
+    .map(({ assignees, ...r }) => ({ ...r, team: teamOfProject(null, assignees).team }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+export function cycleDoc(c: LCycle | null, work: CycleWorkRow[] = []) {
   if (!c) return null
   const last = (a: number[]) => (a && a.length ? a[a.length - 1] : 0)
   // Linear's endsAt is the start of the next day; show the last day of the cycle
   const end = new Date(new Date(c.endsAt).getTime() - 864e5).toISOString().slice(0, 10)
-  return { number: c.number, start: day(c.startsAt), end, issues: last(c.issueCountHistory), done: last(c.completedIssueCountHistory) }
+  return { number: c.number, start: day(c.startsAt), end, issues: last(c.issueCountHistory), done: last(c.completedIssueCountHistory), work }
 }
 
 // small diff helper used by the dry run

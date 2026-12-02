@@ -17,7 +17,7 @@
 import { corsHeaders } from '../_shared/cors.ts'
 import { roadmapDb as db, sameSecret } from '../_shared/roadmap-db.ts'
 import {
-  quarterInfo, countIssues, resolveProjectIds, selectProjects, buildProjectDoc, buildInitiativeDoc, cycleDoc, changedFields,
+  quarterInfo, countIssues, resolveProjectIds, selectProjects, buildProjectDoc, buildInitiativeDoc, cycleDoc, cycleWork, changedFields,
   isWindowInitiative,
 } from './logic.ts'
 import type { LProject, LIssue, LInitiative, LCycle } from './logic.ts'
@@ -57,7 +57,7 @@ const PROJECTS_Q = `query($after:String){ projects(first:25, after:$after, inclu
 const ISSUES_Q = `query($after:String,$since:DateTimeOrDuration){ issues(first:100, after:$after, includeArchived:false, filter:{ team:{ key:{ eq:"${TEAM_KEY}" } },
   or:[ { completedAt:{ gte:$since } }, { state:{ type:{ nin:["completed","canceled"] } } } ] }){
   pageInfo{ hasNextPage endCursor }
-  nodes{ state{ name type } assignee{ name email } completedAt project{ id } labels(first:15){ nodes{ name } } } } }`
+  nodes{ state{ name type } assignee{ name email } completedAt project{ id } cycle{ number } labels(first:15){ nodes{ name } } } } }`
 const INITS_Q = `query($after:String){ initiatives(first:100, after:$after){ pageInfo{ hasNextPage endCursor }
   nodes{ id identifier slugId name status health targetDate description url owner{ name email } parentInitiative{ name } } } }`
 const CYCLE_Q = `query{ cycles(first:1, filter:{ team:{ key:{ eq:"${TEAM_KEY}" } }, isActive:{ eq:true } }){ nodes{ number startsAt endsAt issueCountHistory completedIssueCountHistory } } }`
@@ -105,6 +105,7 @@ Deno.serve(async (req: Request) => {
       pages<LIssue>(ISSUES_Q, 'issues', { since: q.qStart }, n => ({
         projectId: n.project?.id ?? null, statusName: n.state?.name || '', statusType: n.state?.type || '', assignee: n.assignee,
         completedAt: n.completedAt, labels: (n.labels?.nodes || []).map((l: any) => l.name),
+        cycleNumber: n.cycle?.number ?? null,
       })),
       pages<LInitiative>(INITS_Q, 'initiatives', {}, n => ({
         id: n.id, identifier: n.identifier, slugId: n.slugId, name: n.name, status: n.status, health: n.health, targetDate: n.targetDate, description: n.description,
@@ -117,6 +118,8 @@ Deno.serve(async (req: Request) => {
     const stats = countIssues(issues, q.qStart)
     const idMatch = resolveProjectIds(allProjects, existingProjects)
     const idOf = (p: LProject) => idMatch.get(p.id)!.id
+    const projectById = new Map(allProjects.map(p => [p.id, p]))
+    const sprintWork = cycleWork(issues, cycle?.number, pid => { const p = projectById.get(pid); return p ? { id: idOf(p), name: p.name } : null })
     const chosen = selectProjects(allProjects, stats.per, new Set(goalInits.map(i => i.name)), new Set(existingProjects.map(d => d.id)), idOf, q)
 
     const existingById = new Map(existingProjects.map(d => [d.id, d.data]))
@@ -131,7 +134,7 @@ Deno.serve(async (req: Request) => {
     const now = started.toISOString()
     const syncDoc = {
       ok: true, syncedAt: now, lastGoodAt: now, attemptedAt: now, error: '', projects: projectDocs.length, initiatives: initDocs.length,
-      noProjectDoneQ4: stats.noProjectDone, cycle: cycleDoc(cycle), lightsOn: stats.lights,
+      noProjectDoneQ4: stats.noProjectDone, cycle: cycleDoc(cycle, sprintWork), lightsOn: stats.lights,
       note: 'Daily sync from Linear. Issue counts cover the current quarter.',
       themes: prevSync?.themes ?? {}, spinach: prevSync?.spinach ?? null,
     }

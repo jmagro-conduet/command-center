@@ -385,20 +385,26 @@ function SprintDrawer({ ctx }: { ctx: Ctx }) {
   const [draftErr, setDraftErr] = useState('')
   if (!ctx.canEdit) return null
   const C = ctx.C.filter(c => c.status !== 'done')
+  // With the active cycle's work available (written by the sync), the card is built from that, so this form only needs the goals text.
+  const cycleWork = (v.sync && v.sync.cycle && Array.isArray(v.sync.cycle.work) ? v.sync.cycle.work : null) as { name: string; done: number; open: number; inProgress: number; blocked: number }[] | null
 
   // Ask Claude (via the roadmap-sprint-draft function) for a first draft from the live
   // Linear-derived data. It only fills the form; nothing is saved until you press Save.
   async function draft() {
     setDrafting(true); setDraftErr('')
     try {
-      const pieces = C.map(c => ({
-        name: c.name, status: STATUS[c.status], plain: c.plain, closedIssues: c.done, openIssues: c.open, inProgress: c.inProgress, blocked: c.blocked, target: c.target,
-        projects: c.kids.filter(p => p.status !== 'done').slice(0, 6).map(p => ({ name: p.name, status: STATUS[p.status], target: p.target })),
-      }))
-      const { data, error } = await authClient.functions.invoke('roadmap-sprint-draft', { body: { pieces, cycle: ctx.v.sync?.cycle ?? null } })
+      // This sprint's draft is about the active cycle's projects only; the older view drafts from the pieces of work.
+      const pieces = cycleWork
+        ? cycleWork.map(w => ({ name: w.name, status: 'in this sprint', closedIssues: w.done, openIssues: w.open, inProgress: w.inProgress, blocked: w.blocked, projects: [] }))
+        : C.map(c => ({
+          name: c.name, status: STATUS[c.status], plain: c.plain, closedIssues: c.done, openIssues: c.open, inProgress: c.inProgress, blocked: c.blocked, target: c.target,
+          projects: c.kids.filter(p => p.status !== 'done').slice(0, 6).map(p => ({ name: p.name, status: STATUS[p.status], target: p.target })),
+        }))
+      const cycle = ctx.v.sync?.cycle ? { ...ctx.v.sync.cycle, work: undefined } : null
+      const { data, error } = await authClient.functions.invoke('roadmap-sprint-draft', { body: { pieces, cycle } })
       if (error || !data?.ok) throw new Error(data?.error || "Couldn't draft a summary. Try again.")
       setSummary(data.summary)
-      setFocus(C.filter(c => (data.focus as string[]).includes(c.name)).map(c => c.id))
+      if (!cycleWork) setFocus(C.filter(c => (data.focus as string[]).includes(c.name)).map(c => c.id))
     } catch (e) { setDraftErr(e instanceof Error ? e.message : "Couldn't draft a summary. Try again.") }
     setDrafting(false)
   }
@@ -406,22 +412,24 @@ function SprintDrawer({ ctx }: { ctx: Ctx }) {
     try { await ctx.writer.set('meta', 'sprint', { ...data, updatedAt: nowIso() }); ctx.closeDrawer(); ctx.toast('Sprint status saved') } catch (e) { ctx.toast(saveErr(e)) }
   }
   return (
-    <Modal eyebrow="Status this sprint" title="Edit sprint status" onClose={ctx.closeDrawer}>
-      <p style={{ margin: '8px 0 0', fontSize: 13, color: '#323232' }}>Write what the kickoff call agreed. Leave focus unticked to rank by Linear activity. To change a status by hand, open the piece of work on the Roadmap.</p>
-      <form className="rm-form" onSubmit={e => { e.preventDefault(); save({ start, end, summary: summary.trim(), focus }) }} noValidate>
-        <label>Sprint starts<input type="date" value={start} onChange={e => setStart(e.target.value)} /></label>
-        <label>Sprint ends<input type="date" value={end} onChange={e => setEnd(e.target.value)} /></label>
+    <Modal eyebrow="Status this sprint" title={cycleWork ? 'Edit sprint goals' : 'Edit sprint status'} onClose={ctx.closeDrawer}>
+      <p style={{ margin: '8px 0 0', fontSize: 13, color: '#323232' }}>{cycleWork
+        ? 'Paste the goals from sprint planning, by team if you like. The work below them comes from the active cycle in Linear.'
+        : 'Write what the kickoff call agreed. Leave focus unticked to rank by Linear activity. To change a status by hand, open the piece of work on the Roadmap.'}</p>
+      <form className="rm-form" onSubmit={e => { e.preventDefault(); save(cycleWork ? { summary: summary.trim() } : { start, end, summary: summary.trim(), focus }) }} noValidate>
+        {!cycleWork && <label>Sprint starts<input type="date" value={start} onChange={e => setStart(e.target.value)} /></label>}
+        {!cycleWork && <label>Sprint ends<input type="date" value={end} onChange={e => setEnd(e.target.value)} /></label>}
         <div className="full" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <button type="button" className="rm-btn rm-btn--ghost" onClick={draft} disabled={drafting}>{drafting ? 'Drafting…' : 'Draft with Claude'}</button>
-          <span style={{ fontSize: 12, color: '#323232' }}>Fills the summary and focus from the live Linear data. Edit it, then Save.</span>
+          <span style={{ fontSize: 12, color: '#323232' }}>{cycleWork ? "Drafts the goals from this cycle's work. Edit it, then Save." : 'Fills the summary and focus from the live Linear data. Edit it, then Save.'}</span>
           {draftErr && <span className="rm-err">{draftErr}</span>}
         </div>
-        <label className="full">Sprint summary<textarea value={summary} onChange={e => setSummary(e.target.value)} placeholder="Two or three lines: what we're shipping this sprint and anything the ELT should know" /></label>
-        <div className="full"><span style={{ fontSize: 12, color: '#323232' }}>Focus this sprint</span>
+        <label className="full">{cycleWork ? 'Sprint goals' : 'Sprint summary'}<textarea style={cycleWork ? { minHeight: 160 } : undefined} value={summary} onChange={e => setSummary(e.target.value)} placeholder={cycleWork ? 'e.g. Raphie (Tucker): finalize the analytics RFCs. EverydayAI: multi-channel design. PixieLabs: Modo KB connector, playbook retrieval.' : "Two or three lines: what we're shipping this sprint and anything the ELT should know"} /></label>
+        {!cycleWork && <div className="full"><span style={{ fontSize: 12, color: '#323232' }}>Focus this sprint</span>
           <div className="rm-checks col">{C.map(c => <label key={c.id}><input type="checkbox" checked={focus.includes(c.id)}
-            onChange={e => setFocus(s => e.target.checked ? [...s, c.id] : s.filter(x => x !== c.id))} />{c.name}</label>)}</div></div>
+            onChange={e => setFocus(s => e.target.checked ? [...s, c.id] : s.filter(x => x !== c.id))} />{c.name}</label>)}</div></div>}
         <div className="full rm-actions">
-          <button type="button" className="rm-btn rm-btn--ghost" onClick={() => save({ summary: '', focus: [], start: '', end: '' })}>Clear and use Linear</button>
+          <button type="button" className="rm-btn rm-btn--ghost" onClick={() => save({ summary: '', focus: [], start: '', end: '' })}>{cycleWork ? 'Clear goals' : 'Clear and use Linear'}</button>
           <button type="submit" className="rm-btn">Save</button>
         </div>
       </form>
