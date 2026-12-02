@@ -19,6 +19,8 @@ export interface Ctx {
   realCanEdit: boolean   // the user's true permission
   editing: boolean       // Edit toggle on (inline controls)
   isLive: boolean
+  /** Which quarter is being viewed: the live one, the one after it (read from Linear), or a saved past snapshot. */
+  qKind: 'live' | 'next' | 'past'
   writer: Writer
   toast: (msg: string) => void
   open: (d: NonNullable<DrawerState>) => void

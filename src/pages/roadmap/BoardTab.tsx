@@ -47,7 +47,7 @@ export default function BoardTab({ ctx }: { ctx: Ctx }) {
             {carried(p, q) ? <span className="rm-chip plain">From {prev}</span> : null}
             <span>{dates}</span>
           </span>
-          {tot && p.kind !== 'bucket' ? <div className="rm-kbar" aria-label={`${pct}% of issues closed`}><i style={{ width: pct + '%' }} /><span>{+p.done || 0} of {tot} issues closed</span></div> : null}
+          {tot && p.kind !== 'bucket' && ctx.qKind !== 'next' ? <div className="rm-kbar" aria-label={`${pct}% of issues closed`}><i style={{ width: pct + '%' }} /><span>{+p.done || 0} of {tot} issues closed</span></div> : null}
           <NextMilestone p={p} />
         </> : <span className="rm-kc-r">{dates}</span>}
       </button>

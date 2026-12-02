@@ -116,7 +116,7 @@ export default function Roadmap() {
   }, [])
 
   const ctx: Ctx = {
-    v, q, P, C, isLive, editing, writer, toast, goTab, boardChunk, setBoardChunk,
+    v, q, P, C, isLive, qKind: isNext ? 'next' : isLive ? 'live' : 'past', editing, writer, toast, goTab, boardChunk, setBoardChunk,
     canEdit: isLive && !isNext && access.canEdit, realCanEdit: access.canEdit,
     open: d => setDrawer(d), closeDrawer: () => setDrawer(null),
   }

@@ -49,7 +49,7 @@ function ChunkDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
       {c.plain && <p style={{ margin: '10px 0 0', color: '#323232', fontSize: 14 }}>{c.plain}</p>}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}><StatusChip s={c.status} /></div>
       <div className="rm-why"><small>Why this status</small>{c.why}
-        {tot > 0 && c.status !== 'ongoing' && <>
+        {tot > 0 && c.status !== 'ongoing' && ctx.qKind !== 'next' && <>
           <div className="rm-prog" aria-label={`${pct}% of issues closed`}><i style={{ width: pct + '%' }} /></div>
           <div style={{ fontSize: 12, color: '#323232', marginTop: 4 }}>{c.done} closed · {c.inProgress} in progress{c.blocked ? ` · ${c.blocked} blocked` : ''} · {c.open - c.inProgress - c.blocked} to do, across its open projects</div>
         </>}
@@ -140,7 +140,7 @@ function ProjectDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
       </div>
       {!onPage && <div className="rm-alert" role="status"><div><strong>Not on the Roadmap or Board</strong>{whyOff.join(' · ') || 'Hidden.'}. Fix it in Linear and the next sync brings it in.</div></div>}
       <div className="rm-why"><small>Why this status</small>{r.why}
-        {total > 0 && <>
+        {total > 0 && ctx.qKind !== 'next' && <>
           <div className="rm-prog" aria-label={`${pct}% of issues closed`}><i style={{ width: pct + '%' }} /></div>
           <div style={{ fontSize: 12, color: '#323232', marginTop: 4 }}>{+r.done || 0} closed · {+r.inProgress || 0} in progress{+r.blocked ? ` · ${+r.blocked} blocked` : ''} · {(+r.open || 0) - (+r.inProgress || 0) - (+r.blocked || 0)} to do</div>
         </>}

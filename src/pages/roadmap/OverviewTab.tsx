@@ -36,10 +36,12 @@ function ChunkBar({ c, ctx }: { c: Chunk; ctx: Ctx }) {
       <span className="bl">{c.target ? 'Not started · target ' + fmt(c.target) : 'Up next · not scheduled yet'}</span>
     </button>
   }
+  // Issue counts come from the live sync, so they only mean something for the live quarter and for a saved snapshot of it.
+  const counts = ctx.qKind !== 'next'
   if (c.status === 'ongoing') {
     const lo = v.sync && v.sync.lightsOn
     return <button type="button" className="rm-gbar ongoing" onClick={open} style={{ left: 0, width: '100%' }}>
-      <span className="bl">Ongoing all quarter · {c.id === 'c-klo' && lo ? `${lo.bugOpen || 0} open bugs · ${lo.techDebtOpen || 0} tech debt` : c.live.reduce((t, p) => t + (+p.open || 0), 0) + ' open issues'}</span>
+      <span className="bl">Ongoing all quarter{counts ? ` · ${c.id === 'c-klo' && lo ? `${lo.bugOpen || 0} open bugs · ${lo.techDebtOpen || 0} tech debt` : c.live.reduce((t, p) => t + (+p.open || 0), 0) + ' open issues'}` : ''}</span>
     </button>
   }
   if (!c.start && !c.target) {
@@ -49,7 +51,7 @@ function ChunkBar({ c, ctx }: { c: Chunk; ctx: Ctx }) {
   const s = D(c.start) || q.qStart, isOpen = !c.target
   const e = c.target ? new Date(D(c.target)!.getTime() + DAY) : new Date(Math.max(q.today.getTime() + 3 * DAY, s.getTime() + 7 * DAY))
   const l = xPct(q, s), w = Math.max(1.5, xPct(q, e) - l), t = TRACKS[c.track] || { c: NO_TRACK, ink: '#141414' }
-  const tot = c.done + c.open, prog = tot ? c.done / tot * 100 : 0
+  const tot = counts ? c.done + c.open : 0, prog = tot ? c.done / tot * 100 : 0
   const txt = `${c.target ? 'Target ' + fmt(c.target) : 'No target date'}${tot ? ' · ' + Math.round(prog) + '% of issues closed' : ''}`
   return <button type="button" className={`rm-gbar ${isOpen ? 'open' : ''} ${w < 26 ? 'narrow' : ''}`} onClick={open}
     title={`${c.name}: ${STATUS[c.status]}. ${txt}. The darker part of the bar shows issues closed.`} aria-label={`${c.name}: ${STATUS[c.status]}. ${txt}`}
@@ -209,13 +211,27 @@ function Landed({ ctx, snap }: { ctx: Ctx; snap: Doc }) {
   )
 }
 
+// Status this sprint and where the effort went are about work that has actually been happening in Linear, so they only exist for
+// the live quarter (the effort split also for a saved snapshot of a past one). Everywhere else the page says so.
+function LiveOnlyNote({ ctx }: { ctx: Ctx }) {
+  return (
+    <div className="rm-card rm-card--tight">
+      <p className="rm-sub" style={{ margin: 0 }}>
+        {ctx.qKind === 'next'
+          ? `Status this sprint and where the effort went are only available for the live quarter. ${ctx.q.qName} hasn't started, so there is no cycle or closed work to show yet. Switch to the live quarter in the menu above to see them.`
+          : 'Status this sprint is only available for the live quarter. Cycles belong to the quarter being worked on.'}
+      </p>
+    </div>
+  )
+}
+
 export default function OverviewTab({ ctx, snap }: { ctx: Ctx; snap: Doc | null }) {
   return (
     <>
-      {!ctx.isLive && snap && <Landed ctx={ctx} snap={snap} />}
-      <Effort ctx={ctx} />
+      {ctx.qKind === 'past' && snap && <Landed ctx={ctx} snap={snap} />}
+      {ctx.qKind !== 'next' && <Effort ctx={ctx} />}
       <Gantt ctx={ctx} />
-      <SprintStatus ctx={ctx} />
+      {ctx.qKind === 'live' ? <SprintStatus ctx={ctx} /> : <LiveOnlyNote ctx={ctx} />}
     </>
   )
 }
