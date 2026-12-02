@@ -5,6 +5,7 @@ import { capacityOf, effortAbove } from '../../lib/roadmap/intake'
 import type { Ctx } from './ui'
 import { saveErr } from './helpers'
 import { IdeaModal } from './IdeaForm'
+import { BriefModal } from './Brief'
 
 type Sort = 'rank' | 'new' | 'old'
 type Filter = 'all' | 'active' | 'must' | 'unscored'
@@ -14,6 +15,7 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
   const [sort, setSort] = useState<Sort>('rank')
   const [filter, setFilter] = useState<Filter>('active')
   const [ideaOpen, setIdeaOpen] = useState(false)
+  const [briefId, setBriefId] = useState<string | null>(null)
 
   const all = candidates(v, ctx.P)
   const C = filter === 'active' ? all.filter(c => !c.parked) : filter === 'must' ? all.filter(c => c.must) : filter === 'unscored' ? all.filter(c => c.score == null && !c.must) : all.slice()
@@ -84,7 +86,10 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
         <td className="num">{sel(c, 'conf', CONF)}</td>
         <td className="num">{num(c, 'effort', '0.5')}</td>
         <td className="num">{c.score != null ? <span className="rm-score">{c.score.toFixed(1)}</span> : c.must ? <span className="rm-muted">–</span> : <span className="rm-chip plain">Not scored</span>}</td>
-        <td className="num">{ctx.canEdit && <button type="button" className="rm-mbtn" onClick={() => ctx.open({ kind: 'cand', id: c.key })}>{c.score != null || c.must ? 'Edit' : 'Score'}</button>}</td>
+        <td className="num"><span className="rm-rowbtns">
+          {c.ref.type === 'item' && <button type="button" className="rm-mbtn" onClick={() => setBriefId(c.key)} aria-label={`One-page brief for ${c.title}`}>Brief</button>}
+          {ctx.canEdit && <button type="button" className="rm-mbtn" onClick={() => ctx.open({ kind: 'cand', id: c.key })}>{c.score != null || c.must ? 'Edit' : 'Score'}</button>}
+        </span></td>
       </tr>)
   })
   if (showCut && cut >= C.length) rows.push(cutRow)
@@ -99,6 +104,7 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
         {ctx.canEdit && !ideaOpen && <button type="button" className="rm-btn rm-btn--sm" onClick={() => setIdeaOpen(true)}>Add an idea</button>}
       </div>
       {ctx.canEdit && ideaOpen && <IdeaModal ctx={ctx} onClose={() => setIdeaOpen(false)} />}
+      {briefId && <BriefModal ctx={ctx} id={briefId} onClose={() => setBriefId(null)} />}
       <div className="rm-capacity">
         <div><b>Capacity</b> <span className="rm-muted">Estimates are in engineer-sprints: one engineer for one sprint is 1. Engineers times sprints in the quarter is what the team can take on.</span></div>
         <div className="rm-capin">

@@ -56,3 +56,42 @@ test('effort above the line sums sized rows and counts unsized ones', () => {
   assert.deepEqual(I.effortAbove(rows, 0), { used: 0, unsized: 0 })
   assert.deepEqual(I.effortAbove(rows, 99), { used: 16.5, unsized: 1 })
 })
+
+const briefIn = (over = {}) => ({
+  title: 'Deposit retry', list: 'Idea', submittedBy: 'a@b.co', added: '1 Dec 2026', intake: full(), story: '', note: '',
+  labels: { asker: 'Client', impact: 'High', lever: 'Retention', track: 'T1 Inbound CS', riceImpact: '2 · High', mustAlign: '' },
+  rice: { reach: 3, impact: 2, conf: 80, effort: 4, reachNote: 'MODO, SE', mustHave: false }, score: 1.2, rank: 3, total: 39, ...over,
+})
+
+test('brief: a complete, scored idea has nothing open and carries the submitted fields', () => {
+  const b = I.buildBrief(briefIn())
+  assert.deepEqual(b.open, [])
+  assert.equal(b.sections[0].text, 'Operators escalate every failed deposit by hand.')
+  assert.deepEqual(b.sections[0].rows.map(r => r[0]), ['How often', 'Touches', 'Costs today'])
+  assert.ok(b.sections.find(s => s.h === 'Customer story').text.startsWith('When a deposit fails'))
+  const sc = Object.fromEntries(b.sections.find(s => s.h === 'Scoring and sizing').rows)
+  assert.equal(sc.Reach, '3 of 10 operators (MODO, SE)'); assert.equal(sc.Confidence, '80%'); assert.equal(sc.Effort, '4 engineer-sprints'); assert.equal(sc['RICE score'], '1.2'); assert.equal(sc.Rank, '3 of 39')
+  assert.equal(b.meta, 'Idea · submitted by a@b.co · added 1 Dec 2026')
+})
+
+test('brief: lists what is still open - missing submission fields and unset RICE inputs', () => {
+  const b = I.buildBrief(briefIn({ intake: { ...full(), evidence: '', track: '' }, rice: { reach: 3 }, score: null, rank: null }))
+  assert.equal(b.open.length, 2)
+  assert.match(b.open[0], /evidence, track/); assert.match(b.open[1], /impact, confidence, effort/)
+  assert.equal(b.sections[2].text, 'Not provided')
+  assert.ok(!b.sections.find(s => s.h === 'Scoring and sizing').rows.some(r => r[0] === 'Rank'))
+})
+
+test('brief: a legacy item with no intake says so, and a must have shows its reason', () => {
+  const b = I.buildBrief(briefIn({ intake: null, story: 'Old story', rice: { mustHave: true, mustReason: 'In the MODO SOW and due in Q1.', mustAlign: 'contract' }, labels: { ...briefIn().labels, mustAlign: 'Contract or MSA' } }))
+  assert.equal(b.open[0], 'None of the submission details were provided.')
+  assert.equal(b.sections.find(s => s.h === 'Customer story').text, 'Old story')
+  assert.match(Object.fromEntries(b.sections.find(s => s.h === 'Scoring and sizing').rows)['Must have'], /MODO SOW.*Aligned to Contract or MSA/)
+})
+
+test('brief text is plain, sectioned, and says when nothing is outstanding', () => {
+  const t = I.briefText(I.buildBrief(briefIn()))
+  assert.ok(t.startsWith('Deposit retry\n')); assert.match(t, /THE PROBLEM\nOperators escalate/); assert.match(t, /How often: Daily/)
+  assert.match(t, /STILL OPEN\nNothing outstanding\. Ready for the cut line\.\n$/)
+  assert.match(I.briefText(I.buildBrief(briefIn({ rice: {}, score: null }))), /STILL OPEN\n- Still to set: reach, impact/)
+})

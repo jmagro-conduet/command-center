@@ -100,3 +100,78 @@ export function effortAbove(rows: { effort: unknown }[], n: number): { used: num
   }
   return { used: Math.round(used * 100) / 100, unsized }
 }
+
+// ---------- one-page brief ----------
+// Turns what the author submitted, plus the current RICE inputs, into a one-pager the team reads while scoring
+// and sizing. Pure: the component resolves display labels, this decides what to say and what is still open.
+
+export interface BriefInput {
+  title: string; list: string; submittedBy: string; added: string
+  intake: Partial<Intake> | null; story: string; note: string
+  labels: { asker: string; impact: string; lever: string; track: string; riceImpact: string; mustAlign: string }
+  rice: Record<string, unknown>; score: number | null; rank: number | null; total: number
+}
+export interface BriefSection { h: string; text?: string; rows?: [string, string][] }
+export interface Brief { title: string; meta: string; sections: BriefSection[]; open: string[] }
+
+const has = (v: unknown) => clean(v) !== ''
+const numOrNull = (v: unknown) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v))
+
+export function buildBrief(i: BriefInput): Brief {
+  const n = i.intake || {}
+  const r = i.rice || {}
+  const sections: BriefSection[] = []
+  const NONE = 'Not provided'
+
+  const pain: [string, string][] = []
+  if (has(n.painFreq)) pain.push(['How often', clean(n.painFreq)])
+  if (has(n.painScale)) pain.push(['Touches', clean(n.painScale)])
+  if (has(n.painCost)) pain.push(['Costs today', clean(n.painCost)])
+  sections.push({ h: 'The problem', text: clean(n.problem) || NONE, rows: pain })
+  sections.push({ h: 'Who is asking', text: has(n.askerName) ? `${i.labels.asker ? i.labels.asker + ': ' : ''}${clean(n.askerName)}` : NONE })
+  sections.push({ h: 'Evidence', text: clean(n.evidence) || NONE })
+  sections.push({ h: 'Customer story', text: jtbdSentence(n) || clean(i.story) || NONE })
+  sections.push({ h: 'Proposed solution', text: clean(n.solution) || NONE })
+  sections.push({
+    h: 'Business impact', rows: [
+      ['Level', i.labels.impact || NONE], ['Moves', i.labels.lever || NONE], ['Track', i.labels.track || NONE],
+    ],
+  })
+
+  const reach = numOrNull(r.reach), conf = numOrNull(r.conf), effort = numOrNull(r.effort)
+  const withNote = (v: string, note: unknown) => (has(note) ? `${v} (${clean(note)})` : v)
+  const rows: [string, string][] = [
+    ['Reach', withNote(reach === null ? 'Not set' : `${reach} of 10 operators`, r.reachNote)],
+    ['Impact', withNote(i.labels.riceImpact || 'Not set', r.impactNote)],
+    ['Confidence', withNote(conf === null ? 'Not set' : `${conf}%`, r.confNote)],
+    ['Effort', withNote(effort === null ? 'Not set' : `${effort} engineer-sprints`, r.effortNote)],
+    ['RICE score', i.score === null ? 'Not scored' : i.score.toFixed(1)],
+  ]
+  if (i.rank !== null) rows.push(['Rank', `${i.rank} of ${i.total}`])
+  if (r.mustHave) rows.push(['Must have', [clean(r.mustReason), i.labels.mustAlign && `Aligned to ${i.labels.mustAlign}${has(r.mustAlignDetail) ? ': ' + clean(r.mustAlignDetail) : ''}`].filter(Boolean).join('. ')])
+  sections.push({ h: 'Scoring and sizing', rows })
+  if (has(i.note)) sections.push({ h: 'Notes', text: clean(i.note) })
+
+  const open: string[] = []
+  const miss = missingIntake(i.intake)
+  if (miss.length) open.push(miss.length === missingIntake(null).length ? 'None of the submission details were provided.' : `Submission is missing: ${miss.map(m => m.label.toLowerCase()).join(', ')}.`)
+  const unset = [reach === null && 'reach', !has(r.impact) && 'impact', conf === null && 'confidence', effort === null && 'effort (engineer-sprints)'].filter(Boolean)
+  if (unset.length) open.push(`Still to set: ${unset.join(', ')}.`)
+
+  const meta = [i.list, i.submittedBy && `submitted by ${i.submittedBy}`, i.added && `added ${i.added}`].filter(Boolean).join(' · ')
+  return { title: clean(i.title), meta, sections, open }
+}
+
+/** Plain text for pasting into Slack, Linear or email. */
+export function briefText(b: Brief): string {
+  const out: string[] = [b.title, b.meta, '']
+  for (const s of b.sections) {
+    out.push(s.h.toUpperCase())
+    if (s.text) out.push(s.text)
+    for (const [k, v] of s.rows || []) out.push(`${k}: ${v}`)
+    out.push('')
+  }
+  out.push('STILL OPEN')
+  out.push(...(b.open.length ? b.open.map(o => '- ' + o) : ['Nothing outstanding. Ready for the cut line.']))
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n'
+}
