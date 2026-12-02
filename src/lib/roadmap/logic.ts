@@ -151,9 +151,53 @@ export const stageOf = (p: Doc): 'canceled' | 'done' | 'now' | 'next' | 'planned
       : (p.state === 'started' || p.kind === 'bucket' || (+p.inProgress || 0) + (+p.blocked || 0) + (+p.done || 0) > 0) ? 'now'
         : p.state === 'planned' ? 'next' : 'planned'
 
+// ---------- which synced projects show ----------
+const STATE_LABEL: Record<string, string> = { backlog: 'Backlog', planned: 'Planned', canceled: 'Canceled', started: 'In progress', completed: 'Completed' }
+const normQ = (s: unknown) => String(s || '').replace(/\s+/g, '').toLowerCase()
+
+/**
+ * What a synced project is missing to appear on the Roadmap and Board for the selected quarter. Empty = it qualifies.
+ * A project needs all three: a status of Planned, In Progress, In Testing (both "started" in Linear) or Completed; a start date
+ * and a target date, so it can be drawn on the timeline; and to be tied to that quarter's initiative (for example "2026 Q4").
+ * Backlog and Canceled stay off. Running logs (Bug Log, Tech Debt) are ongoing by nature and have no dates, so they are exempt.
+ */
+export function ruleMisses(p: Doc, q: Pick<Quarter, 'qName'>): string[] {
+  if (p.kind === 'bucket') return []
+  const out: string[] = []
+  const st = String(p.state || '')
+  if (st !== 'started' && st !== 'planned' && st !== 'completed') out.push(`Status is ${STATE_LABEL[st] || st || 'unknown'}, not Planned, In progress, In testing or Completed`)
+  const noStart = !String(p.start || '').trim(), noTarget = !String(p.target || '').trim()
+  if (noStart || noTarget) out.push(noStart && noTarget ? 'No start or target date' : noStart ? 'No start date' : 'No target date')
+  if (!(p.initiatives || []).some((n: string) => normQ(n) === normQ(q.qName))) out.push(`Not in the ${q.qName} initiative`)
+  return out
+}
+
+/**
+ * Why a synced project is kept off the page, or '' when it shows.
+ *  - 'hand' : someone hid it (overrides doc, hidden: true)
+ *  - 'rule' : it does not meet ruleMisses for the selected quarter
+ * Showing it by hand (overrides doc, shown: true) beats the rule. Hiding by hand beats everything.
+ */
+export function hiddenReason(p: Doc, o: Doc | null | undefined, q: Pick<Quarter, 'qName'>): '' | 'hand' | 'rule' {
+  if (o && o.hidden === true) return 'hand'
+  if (o && o.shown === true) return ''
+  return ruleMisses(p, q).length ? 'rule' : ''
+}
+
+export interface HiddenProj { id: string; name: string; state: string; url: string; reason: 'hand' | 'rule'; misses: string[] }
+/** The projects kept off the page for the selected quarter, with the reason, for the Hidden list. */
+export function hiddenProj(v: ViewData, q: Pick<Quarter, 'qName'>): HiddenProj[] {
+  const out: HiddenProj[] = []
+  for (const p of v.linear.values()) {
+    const reason = hiddenReason(p, v.overrides.get(p.id), q)
+    if (reason) out.push({ id: p.id, name: String(p.name || p.id), state: String(p.state || ''), url: String(p.url || ''), reason, misses: reason === 'rule' ? ruleMisses(p, q) : [] })
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name))
+}
+
 export function allProj(v: ViewData, q: Quarter): Proj[] {
   const gi = goalInits(v)
-  return [...v.linear.values()].map(p => {
+  return [...v.linear.values()].filter(p => !hiddenReason(p, v.overrides.get(p.id), q)).map(p => {
     const o = v.overrides.get(p.id) || ({} as Doc)
     const r: any = Object.assign({}, p, { team: o.team || p.team || 'none', teamFrom: o.team ? 'set' : p.teamFrom })
     const [s, why] = projectStatus(r, q); r.status = s; r.why = why

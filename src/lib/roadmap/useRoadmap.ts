@@ -17,6 +17,8 @@ export type RoadmapLoad = 'loading' | 'ready' | 'not_ready' | 'denied' | 'error'
 export interface Writer {
   set(collection: string, id: string, data: Record<string, any>): Promise<void>
   update(collection: string, id: string, patch: Record<string, any>): Promise<void>
+  /** Permanently deletes a document. The row-level policy only lets roadmap editors do this. */
+  remove(collection: string, id: string): Promise<void>
 }
 
 // "table doesn't exist yet" = the migration hasn't been run
@@ -130,6 +132,10 @@ export function useRoadmap(enabled: boolean, email: string | undefined) {
     }
   }, [])
 
+  const removeLocal = useCallback((collection: string, id: string) => {
+    setRows(prev => { const n = new Map(prev); n.delete(collection + '/' + id); return n })
+  }, [])
+
   const writer = useMemo<Writer>(() => {
     const put = async (collection: string, id: string, data: any) => {
       const updated_at = new Date().toISOString()
@@ -147,8 +153,15 @@ export function useRoadmap(enabled: boolean, email: string | undefined) {
         if (error) throw toWriteError(error)
         await put(collection, id, { ...((row?.data as any) || {}), ...strip(patch) })
       },
+      remove: async (collection, id) => {
+        // .select() returns the deleted rows, so a delete the policy silently filtered out (0 rows) is reported, not assumed.
+        const { data, error } = await authClient.from('roadmap_docs').delete().eq('collection', collection).eq('doc_id', id).select('doc_id')
+        if (error) throw toWriteError(error)
+        if (!data || data.length === 0) { const err: any = new Error('Nothing was deleted'); err.code = 'invalid_argument'; throw err }
+        removeLocal(collection, id)
+      },
     }
-  }, [applyLocal, email])
+  }, [applyLocal, removeLocal, email])
 
   const getSnapshot = useCallback(async (id: string): Promise<Doc | null> => {
     const hit = snapCache.current.get(id); if (hit) return hit

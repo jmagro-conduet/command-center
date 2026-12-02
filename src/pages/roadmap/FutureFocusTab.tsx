@@ -4,7 +4,8 @@ import { ALIGN, CONF, IMPACT, candidates, fmt } from '../../lib/roadmap/logic'
 import type { Intake } from '../../lib/roadmap/intake'
 import { briefBlocker, capacityOf, effortAbove } from '../../lib/roadmap/intake'
 import type { Ctx } from './ui'
-import { saveErr } from './helpers'
+import { deleteIdea, saveErr } from './helpers'
+import { ConfirmModal } from './ui'
 import { IdeaModal } from './IdeaForm'
 import { BriefModal } from './Brief'
 
@@ -17,6 +18,8 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
   const [filter, setFilter] = useState<Filter>('active')
   const [ideaOpen, setIdeaOpen] = useState(false)
   const [briefId, setBriefId] = useState<string | null>(null)
+  const [delKey, setDelKey] = useState<string | null>(null)
+  const [delBusy, setDelBusy] = useState(false)
 
   const all = candidates(v, ctx.P)
   const C = filter === 'active' ? all.filter(c => !c.parked) : filter === 'must' ? all.filter(c => c.must) : filter === 'unscored' ? all.filter(c => c.score == null && !c.must) : all.slice()
@@ -39,6 +42,14 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
     const n = Math.max(0, slots + delta)
     try { await (v.planning ? ctx.writer.update('meta', 'planning', { cutline: n }) : ctx.writer.set('meta', 'planning', { cutline: n })) }
     catch (e) { ctx.toast(saveErr(e, "Couldn't move the line. Try again.")) }
+  }
+  const delItem = delKey ? all.find(c => c.key === delKey) : undefined
+  async function confirmDelete() {
+    if (!delItem || delItem.ref.type !== 'item') return
+    setDelBusy(true)
+    try { await deleteIdea(ctx, delItem.ref.id, delItem.key); ctx.toast('Idea deleted'); setDelKey(null) }
+    catch (e) { ctx.toast(saveErr(e, "Couldn't delete the idea. Try again.")); setDelKey(null) }
+    setDelBusy(false)
   }
   async function saveCapacity(k: 'engineers' | 'sprints', raw: string) {
     const val = raw === '' ? null : Number(raw)
@@ -96,6 +107,7 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
               : <button type="button" className="rm-mbtn" onClick={() => setBriefId(c.key)} aria-label={`One-page brief for ${c.title}`}>Brief</button>
           })()}
           {ctx.canEdit && <button type="button" className="rm-mbtn" onClick={() => ctx.open({ kind: 'cand', id: c.key })}>{c.score != null || c.must ? 'Edit' : 'Score'}</button>}
+          {ed && c.ref.type === 'item' && <button type="button" className="rm-mbtn del" onClick={() => setDelKey(c.key)} aria-label={`Delete ${c.title}`}>Delete</button>}
         </span></td>
       </tr>)
   })
@@ -112,6 +124,11 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
       </div>
       {ctx.canEdit && ideaOpen && <IdeaModal ctx={ctx} onClose={() => setIdeaOpen(false)} />}
       {briefId && <BriefModal ctx={ctx} id={briefId} onClose={() => setBriefId(null)} />}
+      {delItem && (
+        <ConfirmModal title="Delete this idea?" confirmLabel="Delete idea" busy={delBusy} onConfirm={confirmDelete} onClose={() => setDelKey(null)}>
+          <p style={{ margin: 0 }}><b>{delItem.title}</b> will be removed from Future Focus along with its submission details and any RICE score. <b>This can't be undone.</b></p>
+        </ConfirmModal>
+      )}
       <div className="rm-capacity">
         <div><b>Capacity</b> <span className="rm-muted">Estimates are in engineer-sprints: one engineer for one sprint is 1. Engineers times sprints in the quarter is what the team can take on.</span></div>
         <div className="rm-capin">

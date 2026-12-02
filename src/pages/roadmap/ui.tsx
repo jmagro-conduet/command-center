@@ -53,5 +53,31 @@ export function Modal({ eyebrow, title, onClose, children }: { eyebrow?: string;
   )
 }
 
-export const ExtLink = ({ href, children }: { href: string; children: ReactNode }) =>
+/**
+ * The standard warning before something destructive. Sits on top of any open modal; Escape closes only this one.
+ * `busy` locks both buttons while the action runs so it can't be fired twice.
+ */
+export function ConfirmModal({ title, children, confirmLabel, busy, onConfirm, onClose }: {
+  title: string; children: ReactNode; confirmLabel: string; busy?: boolean; onConfirm: () => void; onClose: () => void
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); if (!busy) onClose() } }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [onClose, busy])
+  return (
+    <div className="rm-overlay rm-overlay--top" onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose() }}>
+      <div className="rm-modal rm-modal--confirm" role="alertdialog" aria-modal="true" aria-label={title}>
+        <h2>{title}</h2>
+        <div className="rm-confirm-body">{children}</div>
+        <div className="rm-actions" style={{ marginTop: 18 }}>
+          <button type="button" className="rm-btn rm-btn--ghost" onClick={onClose} disabled={busy} autoFocus>Cancel</button>
+          <button type="button" className="rm-btn rm-btn--delete" onClick={onConfirm} disabled={busy}>{busy ? 'Working…' : confirmLabel}</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export const ExtLink =({ href, children }: { href: string; children: ReactNode }) =>
   <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>

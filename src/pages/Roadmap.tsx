@@ -13,6 +13,7 @@ import FutureFocusTab from './roadmap/FutureFocusTab'
 import NewsTab from './roadmap/NewsTab'
 import DrawerHost from './roadmap/Drawers'
 import About from './roadmap/About'
+import HiddenProjects from './roadmap/Hidden'
 import './roadmap/roadmap.css'
 
 const EDIT_KEY = 'rp-edit'
@@ -226,6 +227,7 @@ export default function Roadmap() {
         {tab === 'news' && <NewsTab ctx={ctx} />}
       </>}
 
+      <HiddenProjects ctx={ctx} />
       <About open={aboutOpen} onToggle={setAboutOpen} />
       <div className="rm-foot">
         <span>Sources: Linear (initiatives, projects, milestones, cycles, labels) · this dashboard (fallback groupings, goal links, RICE, key result status) · Miro Q4 board (ideas, parked items, customer stages)</span>

@@ -13,6 +13,7 @@ export default function About({ open, onToggle }: { open: boolean; onToggle: (o:
           <dt><span className="rm-st rm-st-nodate">No target date</span></dt><dd>In progress with no target in Linear, so on track can't be judged.</dd>
           <dt><span className="rm-st rm-st-stale">Stale in Linear</span></dt><dd>Target passed with no work this quarter. Close it or re-date it.</dd>
           <dt><span className="rm-st rm-st-close">Ready to close</span></dt><dd>Every issue is done but the project is still open.</dd>
+          <dt>Which projects show</dt><dd>A project shows for the quarter you are viewing when it is Planned, In progress, In testing or Completed, has a start and a target date, and is tied to that quarter's initiative in Linear (for example 2026 Q4). Running logs always show. Anything else is listed under Hidden projects with the reason, where it can be restored, and any project can also be hidden by hand. Hiding never deletes anything in Linear.</dd>
           <dt>Pieces of work</dt><dd>Each bar on the Roadmap groups several Linear projects under a plain-language name. Its status is the worst status among its dated projects. Names, descriptions and which projects belong where are kept here and can be changed in Edit.</dd>
         </dl></div>
         <div className="rm-def"><h4>Where the data comes from</h4><dl>

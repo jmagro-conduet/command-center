@@ -5,8 +5,8 @@ import {
   ALIGN, CONF, D, DAY, HOR, IMPACT, STATUS, TEAMS, TRACKS, WORST, candidates, chunkList, fmt, riceScore, safeUrl,
 } from '../../lib/roadmap/logic'
 import type { Ctx, DrawerState } from './ui'
-import { ExtLink, Modal, StatusChip } from './ui'
-import { saveErr, newsWrite } from './helpers'
+import { ConfirmModal, ExtLink, Modal, StatusChip } from './ui'
+import { saveErr, newsWrite, deleteIdea } from './helpers'
 import { ActChip, CatChip } from './NewsTab'
 import { IntakeFields } from './IdeaForm'
 import type { Intake } from '../../lib/roadmap/intake'
@@ -102,6 +102,8 @@ function ProjectDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
   const r = ctx.P.find(x => x.id === id)
   const [team, setTeam] = useState(r?.team || 'none')
   const [to, setTo] = useState(r?.chunk || '')
+  const [confirmHide, setConfirmHide] = useState(false)
+  const [busy, setBusy] = useState(false)
   if (!r) return null
   const t = TRACKS[r.track], ch = ctx.C.find(c => c.id === r.chunk)
   const total = (+r.done || 0) + (+r.open || 0), pct = total ? Math.round((+r.done || 0) / total * 100) : 0
@@ -109,7 +111,8 @@ function ProjectDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
   async function save(e: React.FormEvent) {
     e.preventDefault()
     try {
-      if (team !== r!.team) await ctx.writer.set('overrides', r!.id, { team, updatedAt: nowIso() })
+      // merge, not replace: the same overrides doc also carries the hidden / shown flags
+      if (team !== r!.team) await ctx.writer.update('overrides', r!.id, { team, updatedAt: nowIso() })
       if (to !== r!.chunk && to !== 'c-other' && /^c-/.test(to)) {
         for (const c of chunkList(ctx.v)) {
           const has = (c.projects || []).includes(r!.id)
@@ -119,6 +122,11 @@ function ProjectDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
       }
       ctx.closeDrawer(); ctx.toast('Saved')
     } catch (err) { ctx.toast(saveErr(err)) }
+  }
+  async function hide() {
+    setBusy(true)
+    try { await ctx.writer.update('overrides', r!.id, { hidden: true, hiddenAt: nowIso() }); ctx.closeDrawer(); ctx.toast('Hidden. Restore it from the Hidden projects list.') }
+    catch (err) { ctx.toast(saveErr(err, "Couldn't hide it. Try again.")); setBusy(false); setConfirmHide(false) }
   }
 
   return (
@@ -157,6 +165,17 @@ function ProjectDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
           <div className="full rm-actions"><button type="button" className="rm-btn rm-btn--ghost" onClick={ctx.closeDrawer}>Cancel</button><button type="submit" className="rm-btn">Save</button></div>
         </form>
       )}
+      {ctx.canEdit && (
+        <div className="rm-delrow">
+          <span>Wrongly pulled in from Linear? Hide it here. It stays in Linear and you can restore it any time.</span>
+          <button type="button" className="rm-btn rm-btn--danger" onClick={() => setConfirmHide(true)}>Hide from the roadmap</button>
+        </div>
+      )}
+      {confirmHide && (
+        <ConfirmModal title="Hide this project?" confirmLabel="Hide project" busy={busy} onConfirm={hide} onClose={() => setConfirmHide(false)}>
+          <p style={{ margin: 0 }}><b>{r.name}</b> will disappear from the Roadmap and Board. It is not deleted in Linear, and the daily sync will not bring it back. Restore it any time from the Hidden projects list at the bottom of the page.</p>
+        </ConfirmModal>
+      )}
     </Modal>
   )
 }
@@ -177,6 +196,8 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
   const [err, setErr] = useState('')
   // Two views of the same modal: the idea with its scoring form, and a full edit view for its details.
   const [mode, setMode] = useState<'view' | 'edit'>('view')
+  const [confirmDel, setConfirmDel] = useState(false)
+  const [delBusy, setDelBusy] = useState(false)
   useEffect(() => { document.querySelector('.rm-modal')?.scrollTo(0, 0) }, [mode])
   if (!c) return null
   const iv = (it?.intake || null) as Partial<Intake> | null
@@ -200,6 +221,14 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
     } else Object.assign(data, { mustHave: false, mustReason: '', mustAlign: '', mustAlignDetail: '', mustAt: '' })
     data.scoredAt = nowIso(); data.updatedAt = data.scoredAt
     try { await ctx.writer.set('rice', c!.key, data); ctx.closeDrawer(); ctx.toast(f.must ? 'Saved as a must have' : 'Score saved') } catch (er) { ctx.toast(saveErr(er, "Couldn't save the score. Try again.")) }
+  }
+  async function confirmDeleteIdea() {
+    if (!it) return
+    setDelBusy(true)
+    try {
+      await deleteIdea(ctx, it.id, c!.key)
+      ctx.closeDrawer(); ctx.toast('Idea deleted')
+    } catch (er) { ctx.toast(saveErr(er, "Couldn't delete the idea. Try again.")); setDelBusy(false); setConfirmDel(false) }
   }
   async function saveItem(e: React.FormEvent) {
     e.preventDefault()
@@ -288,6 +317,15 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
           {err && <p className="full rm-err">{err}</p>}
           <div className="full rm-actions"><button type="button" className="rm-btn rm-btn--ghost" onClick={ctx.closeDrawer}>Cancel</button><button type="submit" className="rm-btn">Save score</button></div>
         </form>
+        {it && <div className="rm-delrow">
+          <span>Added by mistake, or a duplicate? Deleting removes the idea and its score.</span>
+          <button type="button" className="rm-btn rm-btn--danger" onClick={() => setConfirmDel(true)}>Delete idea</button>
+        </div>}
+        {confirmDel && it && (
+          <ConfirmModal title="Delete this idea?" confirmLabel="Delete idea" busy={delBusy} onConfirm={confirmDeleteIdea} onClose={() => setConfirmDel(false)}>
+            <p style={{ margin: 0 }}><b>{it.title}</b>{it.submittedBy ? <>, submitted by {it.submittedBy},</> : null} will be removed from Future Focus along with its submission details and any RICE score. <b>This can't be undone.</b></p>
+          </ConfirmModal>
+        )}
       </>}
     </Modal>
   )

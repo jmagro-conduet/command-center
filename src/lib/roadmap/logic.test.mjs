@@ -1,0 +1,65 @@
+// Run: node --test src/lib/roadmap/logic.test.mjs
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as R from './logic.ts'
+
+const Q4 = R.makeQuarter(new Date('2026-12-01T12:00:00'))
+const Q3 = R.makeQuarter(new Date('2026-08-15T12:00:00'))
+const proj = (over = {}) => ({ id: 'P-1', name: 'Thing', state: 'started', kind: 'project', start: '2026-11-01', target: '2026-12-30', initiatives: ['2026 Q4'], url: 'https://linear.app/x', ...over })
+
+test('quarter names match the Linear window initiatives', () => {
+  assert.equal(Q4.qName, '2026 Q4'); assert.equal(Q3.qName, '2026 Q3')
+})
+
+test('a project qualifies when it is Planned / In progress / In testing / Completed, has both dates, and is in the quarter initiative', () => {
+  assert.deepEqual(R.ruleMisses(proj(), Q4), [])
+  assert.deepEqual(R.ruleMisses(proj({ state: 'planned' }), Q4), [])
+  assert.deepEqual(R.ruleMisses(proj({ state: 'completed' }), Q4), [])
+  assert.equal(R.hiddenReason(proj({ state: 'planned' }), null, Q4), '')
+})
+
+test('each missing condition is reported on its own', () => {
+  assert.deepEqual(R.ruleMisses(proj({ state: 'backlog' }), Q4), ['Status is Backlog, not Planned, In progress, In testing or Completed'])
+  assert.deepEqual(R.ruleMisses(proj({ state: 'canceled' }), Q4), ['Status is Canceled, not Planned, In progress, In testing or Completed'])
+  assert.deepEqual(R.ruleMisses(proj({ state: 'planned', start: '' }), Q4), ['No start date'])
+  assert.deepEqual(R.ruleMisses(proj({ start: '' }), Q4), ['No start date'])
+  assert.deepEqual(R.ruleMisses(proj({ target: '' }), Q4), ['No target date'])
+  assert.deepEqual(R.ruleMisses(proj({ start: '', target: '' }), Q4), ['No start or target date'])
+  assert.deepEqual(R.ruleMisses(proj({ initiatives: ['2026 Q3'] }), Q4), ['Not in the 2026 Q4 initiative'])
+  assert.deepEqual(R.ruleMisses(proj({ initiatives: [] }), Q4), ['Not in the 2026 Q4 initiative'])
+  assert.deepEqual(R.ruleMisses(proj({ initiatives: ['2026 Backlog'] }), Q4), ['Not in the 2026 Q4 initiative'])
+  assert.equal(R.ruleMisses(proj({ state: 'backlog', start: '', initiatives: [] }), Q4).length, 3)
+})
+
+test('the initiative is matched loosely on spacing and case, and follows the quarter being viewed', () => {
+  assert.deepEqual(R.ruleMisses(proj({ initiatives: ['2026Q4'] }), Q4), [])
+  assert.deepEqual(R.ruleMisses(proj({ initiatives: ['2026 q4'] }), Q4), [])
+  assert.deepEqual(R.ruleMisses(proj({ initiatives: ['2026 Q3', '2026 Q4'] }), Q3), [])        // a project in both quarters shows in both
+  assert.equal(R.hiddenReason(proj({ initiatives: ['2026 Q4'] }), null, Q3), 'rule')
+})
+
+test('running logs are exempt: they are ongoing and have no dates', () => {
+  assert.deepEqual(R.ruleMisses(proj({ kind: 'bucket', state: 'planned', start: '', target: '', initiatives: [] }), Q4), [])
+})
+
+test('hiding by hand always wins; showing by hand beats the rule', () => {
+  assert.equal(R.hiddenReason(proj(), { id: 'P-1', hidden: true }, Q4), 'hand')
+  assert.equal(R.hiddenReason(proj(), { id: 'P-1', hidden: true, shown: true }, Q4), 'hand')
+  assert.equal(R.hiddenReason(proj({ state: 'backlog' }), { id: 'P-1', shown: true }, Q4), '')
+  assert.equal(R.hiddenReason(proj({ state: 'backlog' }), { id: 'P-1', hidden: false, shown: true }, Q4), '')
+  assert.equal(R.hiddenReason(proj({ state: 'backlog' }), { id: 'P-1', team: 'pixie' }, Q4), 'rule')
+})
+
+test('hiddenProj lists what is kept off the page with the reason, sorted by name, and allProj leaves them out', () => {
+  const v = R.emptyView()
+  v.linear.set('P-1', proj({ id: 'P-1', name: 'Zeta' }))
+  v.linear.set('P-2', proj({ id: 'P-2', name: 'Alpha', state: 'backlog', start: '' }))
+  v.linear.set('P-3', proj({ id: 'P-3', name: 'Mid' }))
+  v.overrides.set('P-3', { id: 'P-3', hidden: true })
+  const h = R.hiddenProj(v, Q4)
+  assert.deepEqual(h.map(x => [x.name, x.reason]), [['Alpha', 'rule'], ['Mid', 'hand']])
+  assert.deepEqual(h[0].misses, ['Status is Backlog, not Planned, In progress, In testing or Completed', 'No start date'])
+  assert.deepEqual(h[1].misses, [])
+  assert.deepEqual(R.allProj(v, Q4).map(p => p.name), ['Zeta'])
+  assert.deepEqual(R.allProj(v, Q3).map(p => p.name), [])                                       // none are in 2026 Q3
+})
