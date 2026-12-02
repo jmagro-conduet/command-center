@@ -137,7 +137,9 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
           <tbody>{rows.length ? rows : <tr><td colSpan={8} className="rm-muted" style={{ padding: 20 }}>Nothing matches this filter.</td></tr>}</tbody>
         </table>
       </div>
-      <div className="rm-rice-key">
+      <details className="rm-about rm-ricehelp">
+      <summary>How RICE scoring works</summary>
+      <div className="rm-rice-key" style={{ marginTop: 14 }}>
         <div className="rm-rk"><b>Reach</b>Operators who would use it in the next quarter (0 to 10).</div>
         <div className="rm-rk"><b>Impact</b>Per operator: 3 massive, 2 high, 1 medium, 0.5 low, 0.25 minimal.</div>
         <div className="rm-rk"><b>Confidence</b>100% evidence, 80% some evidence, 50% a hunch.</div>
@@ -145,6 +147,7 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
         <div className="rm-rk"><b>Score</b>Reach × Impact × Confidence ÷ Effort. A guide for the ELT, not a decision.</div>
         <div className="rm-rk"><b>Must have</b>Goes above every RICE score and above the line. Needs a reason and what it aligns to: a key result, a customer commitment, compliance or a contract.</div>
       </div>
+      </details>
     </div>
   )
 }

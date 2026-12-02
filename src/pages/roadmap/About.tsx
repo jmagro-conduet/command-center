@@ -24,7 +24,7 @@ export default function About({ open, onToggle }: { open: boolean; onToggle: (o:
           <dt>Goal links</dt><dd>Set on each piece of work, because Linear has no field for them. The first links were suggested and need checking.</dd>
           <dt>Key results</dt><dd>Status set by hand. Copied from the Miro Q4 board on 14 Sep.</dd>
           <dt>Issue stages</dt><dd>To do: Triage, Backlog, Spec required, Ready to start. In progress: In Progress, In Code Review, Changes requested, Ready to merge, Ready for Sign Off, Signed off. Blocked: Blocked External. Done: Deployed, Done. Canceled and Duplicate are left out.</dd>
-          <dt>Future Focus</dt><dd>Ideas and parked items from the Miro board and ELT proposals, plus unstarted Q4 projects in Linear. RICE scores are kept here.</dd>
+          <dt>Future Focus</dt><dd>Ideas and parked items submitted in the Hub, including those from the Miro board and ELT proposals. Linear projects are not listed here. RICE scores are kept here.</dd>
           <dt>Current focus</dt><dd>From Linear activity. The Spinach sprint-planning summary will be used when one is recorded.</dd>
         </dl></div>
         <div className="rm-def"><h4>Open questions for the ELT</h4><ol>
