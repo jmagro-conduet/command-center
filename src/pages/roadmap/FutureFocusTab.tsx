@@ -2,7 +2,8 @@ import { useState } from 'react'
 import type { Candidate } from '../../lib/roadmap/logic'
 import { ALIGN, CONF, IMPACT, candidates, fmt } from '../../lib/roadmap/logic'
 import type { Intake } from '../../lib/roadmap/intake'
-import { briefBlocker, capacityOf, effortAbove } from '../../lib/roadmap/intake'
+import { briefBlocker, capacityOf } from '../../lib/roadmap/intake'
+import { capacitySummary, moveAcross, runningEffort, splitCut, stepLine } from '../../lib/roadmap/cutline'
 import type { Ctx } from './ui'
 import { deleteIdea, saveErr } from './helpers'
 import { ConfirmModal } from './ui'
@@ -27,9 +28,20 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
   if (sort === 'old') C.sort((a, b) => String(a.added || '9').localeCompare(String(b.added || '9')))
   const slots = Math.max(0, (v.planning && +v.planning.cutline) || 0)
   const scored = all.filter(c => c.score != null).length, musts = all.filter(c => c.must).length
-  const cut = Math.min(slots, C.filter(c => c.score != null || c.must).length)
   const showCut = sort === 'rank'
   const ed = ctx.canEdit && ctx.editing
+
+  // The cut line. It is worked out on every idea, not on what the filter shows, so the totals never depend on the view.
+  const committed: string[] | null = Array.isArray(v.planning?.committed) ? (v.planning!.committed as string[]) : null
+  const ranked = all.map(c => ({ key: c.key, must: c.must, score: c.score, effort: typeof c.r.effort === 'number' ? (c.r.effort as number) : null }))
+  const split = splitCut(ranked, committed, slots)
+  const aboveKeys = new Set(split.above.map(r => r.key))
+  const cap = capacityOf(v.planning && v.planning.engineers, v.planning && v.planning.sprints)
+  const sum = capacitySummary(split.above, cap)
+  const runningOf = new Map(split.above.map((r, i) => [r.key, runningEffort(split.above)[i]]))
+  // In rank order the committed ideas come first, then the line, then the rest. Other sorts have no line.
+  const ordered = showCut ? [...C.filter(c => aboveKeys.has(c.key)), ...C.filter(c => !aboveKeys.has(c.key))] : C
+  const cutIndex = showCut ? C.filter(c => aboveKeys.has(c.key)).length : -1
 
   async function saveRice(key: string, k: string, raw: string) {
     const cur: Record<string, any> = Object.assign({}, v.rice.get(key) || {}); delete cur.id
@@ -38,11 +50,19 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
     cur[k] = val; cur.updatedAt = new Date().toISOString()
     try { await ctx.writer.set('rice', key, cur) } catch (e) { ctx.toast(saveErr(e, "Couldn't save the score. Try again.")) }
   }
-  async function moveCut(delta: number) {
-    const n = Math.max(0, slots + delta)
-    try { await (v.planning ? ctx.writer.update('meta', 'planning', { cutline: n }) : ctx.writer.set('meta', 'planning', { cutline: n })) }
+  // Moving an idea across the line saves the committed list for everyone. Reset goes back to the ranking at the same size.
+  async function writeLine(patch: Record<string, unknown>) {
+    try { await (v.planning ? ctx.writer.update('meta', 'planning', patch) : ctx.writer.set('meta', 'planning', patch)) }
     catch (e) { ctx.toast(saveErr(e, "Couldn't move the line. Try again.")) }
   }
+  // When the new list is exactly what the ranking gives, go back to the plain count so the line is not marked as set by hand.
+  const commit = (next: string[]) => {
+    const s = splitCut(ranked, next, 0)
+    return writeLine(s.movedAbove.size + s.movedBelow.size === 0 ? { committed: null, cutline: s.above.length } : { committed: next })
+  }
+  const moveTo = (key: string, to: 'above' | 'below') => commit(moveAcross(ranked, committed, slots, key, to))
+  const step = (d: 'fewer' | 'more') => { const next = stepLine(ranked, committed, slots, d); if (next) commit(next) }
+  const resetLine = () => writeLine({ committed: null, cutline: split.above.length })
   const delItem = delKey ? all.find(c => c.key === delKey) : undefined
   async function confirmDelete() {
     if (!delItem || delItem.ref.type !== 'item') return
@@ -69,27 +89,29 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
       </select>
     : <>{c.r[k] != null ? (k === 'conf' ? c.r[k] + '%' : c.r[k]) : '–'}</>
 
-  const cutMsg = cut === 0
-    ? `Capacity line: score items or mark must haves to fill the ${slots} slot${slots === 1 ? '' : 's'} above this line.`
-    : `Capacity line: room for ${slots} item${slots === 1 ? '' : 's'} in the next planning slot. ${cut < slots ? `${cut} filled so far. Only must haves and scored items can sit above the line.` : 'Everything below waits.'}`
-  const cap = capacityOf(v.planning && v.planning.engineers, v.planning && v.planning.sprints)
-  const above = effortAbove(C.map(c => ({ effort: c.r.effort })), cut)
-  const capMsg = cap === null ? '' : `${above.used} of ${cap} engineer-sprints sized above the line${above.used > cap ? `, over by ${Math.round((above.used - cap) * 100) / 100}` : `, ${Math.round((cap - above.used) * 100) / 100} left`}${above.unsized ? `. ${above.unsized} above the line not sized yet` : ''}.`
   const cutRow = (
-    <tr key="cut" className="cut"><td colSpan={8}><div className="rm-cutline">{cutMsg}{capMsg && <b style={{ fontWeight: 600 }}>{capMsg}</b>}
-      {ed && <span className="cb"><button type="button" className="rm-mbtn" onClick={() => moveCut(-1)}>Fewer</button><button type="button" className="rm-mbtn" onClick={() => moveCut(1)}>More</button></span>}
+    <tr key="cut" className="cut"><td colSpan={9}><div className="rm-cutline">
+      <span>{split.above.length === 0 ? 'Nothing is above the line yet.' : 'Above the line: ' + split.above.length + (split.above.length === 1 ? ' idea' : ' ideas') + ', committed for the quarter.'}{split.manual ? ' The line is set by hand.' : ''}</span>
+      {sum.over > 0 && <b className="rm-over">Over capacity by {sum.over} engineer-sprints</b>}
+      {ed && <span className="cb">
+        <button type="button" className="rm-mbtn" onClick={() => step('fewer')}>Fewer</button>
+        <button type="button" className="rm-mbtn" onClick={() => step('more')}>More</button>
+        {split.manual && <button type="button" className="rm-mbtn" onClick={resetLine} title="Go back to the ranking at the same size">Reset to ranking</button>}
+      </span>}
     </div></td></tr>
   )
-
   const rows: React.ReactNode[] = []
-  C.forEach((c, i) => {
-    if (showCut && i === cut) rows.push(cutRow)
+  ordered.forEach((c, i) => {
+    if (showCut && i === cutIndex) rows.push(cutRow)
+    const isAbove = aboveKeys.has(c.key)
     rows.push(
-      <tr key={c.key} className={`${showCut && i >= cut ? 'below' : ''} ${c.must ? 'must' : ''}`}>
+      <tr key={c.key} className={`${showCut && !isAbove ? 'below' : ''} ${c.must ? 'must' : ''}`}>
         <td className="rm-rank">{i + 1}</td>
         <td>
           <button type="button" className="rm-ttl" onClick={() => ctx.open({ kind: 'cand', id: c.key })}>{c.title}</button>
           {c.must && <> <span className="rm-chip dark">Must have</span></>}
+          {showCut && split.movedAbove.has(c.key) && <> <span className="rm-chip plain">Moved above</span></>}
+          {showCut && split.movedBelow.has(c.key) && <> <span className="rm-chip plain">Moved below</span></>}
           <div className="rm-sub-line">{c.src}{c.lead ? ' · ' + c.lead : ''}{c.added ? ' · added ' + fmt(c.added.slice(0, 10)) : ''}</div>
           {c.must && c.r.mustReason && <div className="rm-mustr">{ALIGN[c.r.mustAlign] || ''}{c.r.mustAlignDetail ? ': ' + c.r.mustAlignDetail : ''} · {c.r.mustReason}</div>}
         </td>
@@ -98,7 +120,9 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
         <td className="num">{sel(c, 'conf', CONF)}</td>
         <td className="num">{num(c, 'effort', '0.5')}</td>
         <td className="num">{c.score != null ? <span className="rm-score">{c.score.toFixed(1)}</span> : c.must ? <span className="rm-muted">–</span> : <span className="rm-chip plain">Not scored</span>}</td>
+        <td className="num">{showCut && isAbove ? <span className={sum.capacity !== null && (runningOf.get(c.key) ?? 0) > sum.capacity ? 'rm-over' : ''}>{runningOf.get(c.key)}</span> : <span className="rm-muted">–</span>}</td>
         <td className="num"><span className="rm-rowbtns">
+          {ed && showCut && c.ref.type === 'item' && !c.must && <button type="button" className="rm-mbtn" onClick={() => moveTo(c.key, isAbove ? 'below' : 'above')} aria-label={'Move ' + c.title + (isAbove ? ' below' : ' above') + ' the line'}>{isAbove ? 'Move below' : 'Move above'}</button>}
           {c.ref.type === 'item' && (() => {
             // A brief is only offered once the submission is complete, so the team never reads a half-filled page.
             const why = briefBlocker(v.items.get(c.ref.id)?.intake as Partial<Intake> | null | undefined)
@@ -111,7 +135,7 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
         </span></td>
       </tr>)
   })
-  if (showCut && cut >= C.length) rows.push(cutRow)
+  if (showCut && cutIndex >= ordered.length) rows.push(cutRow)
 
   const seg = <T extends string>(val: T, set: (v: T) => void, opts: [T, string][], label: string) => (
     <div className="rm-seg" role="group" aria-label={label}>{opts.map(([k, l]) => <button key={k} type="button" aria-pressed={val === k} onClick={() => set(k)}>{l}</button>)}</div>)
@@ -140,6 +164,14 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
             : <strong>{v.planning?.sprints ?? '–'}</strong>}</label>
           <div className="rm-capout"><span>Available</span><strong>{cap === null ? '–' : cap}</strong><span>engineer-sprints</span></div>
         </div>
+      </div>      <div className={'rm-capmeter' + (sum.over > 0 ? ' over' : '')} role="group" aria-label="Effort committed above the line">
+        <div className="rm-capmeter-top">
+          <span><strong>{sum.used}</strong> {sum.capacity === null ? 'engineer-sprints committed above the line' : 'of ' + sum.capacity + ' engineer-sprints committed'}</span>
+          {sum.over > 0 ? <b className="rm-over">Over capacity by {sum.over}</b> : sum.left !== null && <span className="rm-muted">{sum.left} left</span>}
+        </div>
+        {sum.capacity !== null && <div className="rm-capbar" role="img" aria-label={sum.pct + ' percent of capacity committed'}><i style={{ width: sum.pct + '%' }} /></div>}
+        {sum.capacity === null && <p className="rm-muted rm-capnote">Enter engineers and sprints to see whether the line fits.</p>}
+        {sum.unsized > 0 && <p className="rm-capnote rm-unsized">{sum.unsized} {sum.unsized === 1 ? 'idea above the line has' : 'ideas above the line have'} no estimate yet, so the total is low.</p>}
       </div>
       <div className="rm-pbar">
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -150,8 +182,8 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
       </div>
       <div className="rm-tbl-scroll">
         <table className="rm-rice">
-          <thead><tr><th>#</th><th>Item</th><th className="num">Reach</th><th className="num">Impact</th><th className="num">Confidence</th><th className="num">Effort</th><th className="num">Score</th><th /></tr></thead>
-          <tbody>{rows.length ? rows : <tr><td colSpan={8} className="rm-muted" style={{ padding: 20 }}>Nothing matches this filter.</td></tr>}</tbody>
+          <thead><tr><th>#</th><th>Item</th><th className="num">Reach</th><th className="num">Impact</th><th className="num">Confidence</th><th className="num">Effort</th><th className="num">Score</th><th className="num">Running</th><th /></tr></thead>
+          <tbody>{rows.length ? rows : <tr><td colSpan={9} className="rm-muted" style={{ padding: 20 }}>Nothing matches this filter.</td></tr>}</tbody>
         </table>
       </div>
       <details className="rm-about rm-ricehelp">
