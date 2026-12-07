@@ -103,7 +103,7 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
     note: scoreNoteOf(r),
     must: !!r.mustHave, mustReason: r.mustReason || '', mustAlign: r.mustAlign || '', mustAlignDetail: r.mustAlignDetail || '',
   })
-  const [item, setItem] = useState({ title: it?.title || '', story: it?.story || '', owner: it?.owner || '', hor: it?.horizon || 'idea', note: it?.note || '' })
+  const [item, setItem] = useState({ title: it?.title || '', story: it?.story || '', hor: it?.horizon || 'idea', note: it?.note || '' })
   const [intake, setIntake] = useState<Intake>(() => ({ ...emptyIntake(), ...((it?.intake as Partial<Intake>) || {}) }))
   const [err, setErr] = useState('')
   // Two views of the same modal: the idea with its scoring form, and a full edit view for its details.
@@ -150,7 +150,7 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
     const ci = cleanIntake(intake)
     // The story is the outcome line when it is filled in; otherwise keep the existing story.
     const story = outcomeOf(ci) || item.story.trim()
-    try { await ctx.writer.update('items', it.id, { title: item.title.trim(), story, intake: ci, owner: item.owner.trim(), horizon: item.hor, note: item.note.trim(), updatedAt: nowIso() }); setMode('view'); ctx.toast('Details saved') } catch { ctx.toast("Couldn't save. Try again.") }
+    try { await ctx.writer.update('items', it.id, { title: item.title.trim(), story, intake: ci, horizon: item.hor, note: item.note.trim(), updatedAt: nowIso() }); setMode('view'); ctx.toast('Details saved') } catch { ctx.toast("Couldn't save. Try again.") }
   }
 
   if (mode === 'edit' && it) {
@@ -165,7 +165,6 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
           <label className="full">Name<input value={item.title} onChange={e => setItem({ ...item, title: e.target.value })} /></label>
           {!it.intake && <label className="full">Customer story<textarea value={item.story} onChange={e => setItem({ ...item, story: e.target.value })} placeholder="Who uses it, what Raphie does, and what changes for them" /></label>}
           <IntakeFields f={intake} set={(k, v2) => setIntake(p => ({ ...p, [k]: v2 }))} bad={bad} />
-          <label>Lead<input value={item.owner} onChange={e => setItem({ ...item, owner: e.target.value })} /></label>
           <label>List<select value={item.hor} onChange={e => setItem({ ...item, hor: e.target.value })}>{['idea', 'next', 'later', 'parked'].map(k => <option key={k} value={k}>{HOR[k].replace(' (Miro)', '')}</option>)}</select></label>
           <label className="full">Notes<textarea style={{ minHeight: 60 }} value={item.note} onChange={e => setItem({ ...item, note: e.target.value })} /></label>
           <div className="full rm-actions" style={{ alignItems: 'center' }}>
@@ -191,8 +190,7 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
         <section>
           <h3>Details</h3>
           <dl>
-            <div><dt>Lead</dt><dd>{c.lead || 'Not set'}</dd></div>
-            {it && it.submittedBy && <div><dt>Author</dt><dd>{authorName(it.submittedBy)}{/^[^@\s]+@[^@\s]+$/.test(it.submittedBy) && <> · <a href={'mailto:' + it.submittedBy}>{it.submittedBy}</a></>}</dd></div>}
+            {it && it.submittedBy && <div><dt>Author</dt><dd>{authorName(it.submittedBy)}</dd></div>}
             {it && it.note && <div><dt>Notes</dt><dd>{it.note}</dd></div>}
             {it && it.reason && <div><dt>Why parked</dt><dd>{it.reason}</dd></div>}
             {it && safeUrl(it.docUrl) && <div><dt>Document</dt><dd><ExtLink href={it.docUrl}>Open the full doc ↗</ExtLink></dd></div>}
@@ -252,7 +250,7 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
         </div>}
         {confirmDel && it && (
           <ConfirmModal title="Delete this idea?" confirmLabel="Delete idea" busy={delBusy} onConfirm={confirmDeleteIdea} onClose={() => setConfirmDel(false)}>
-            <p style={{ margin: 0 }}><b>{it.title}</b>{it.submittedBy ? <>, submitted by {it.submittedBy},</> : null} will be removed from Future Focus along with its submission details and any RICE score. <b>This can't be undone.</b></p>
+            <p style={{ margin: 0 }}><b>{it.title}</b>{it.submittedBy ? <>, submitted by {authorName(it.submittedBy)},</> : null} will be removed from Future Focus along with its submission details and any RICE score. <b>This can't be undone.</b></p>
           </ConfirmModal>
         )}
       </>}

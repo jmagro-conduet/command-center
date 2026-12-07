@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom'
 import { useMemo } from 'react'
 import { ALIGN, HOR, IMPACT, TRACKS, candidates, fmt } from '../../lib/roadmap/logic'
 import type { Brief, Intake } from '../../lib/roadmap/intake'
-import { ASKER_TYPES, IMPACT_LEVELS, IMPACT_LEVERS, briefBlocker, buildBrief, briefText } from '../../lib/roadmap/intake'
+import { ASKER_TYPES, authorName, IMPACT_LEVELS, IMPACT_LEVERS, briefBlocker, buildBrief, briefText } from '../../lib/roadmap/intake'
 import type { Ctx } from './ui'
 import { Modal } from './ui'
 
@@ -37,7 +37,7 @@ export function briefOf(ctx: Ctx, id: string): Brief | null {
   const r = (c.r || {}) as Record<string, unknown>
   const iv = (it.intake || null) as Record<string, string> | null
   return buildBrief({
-    title: it.title, list: (HOR[it.horizon] || '').replace(' (Miro)', ''), submittedBy: it.submittedBy || '',
+    title: it.title, list: (HOR[it.horizon] || '').replace(' (Miro)', ''), submittedBy: authorName(it.submittedBy),
     added: c.added ? fmt(c.added.slice(0, 10)) : '', intake: iv, story: it.story || '', note: it.note || '',
     labels: {
       asker: lab(ASKER_TYPES, iv?.askerType), impact: lab(IMPACT_LEVELS, iv?.impactLevel), lever: lab(IMPACT_LEVERS, iv?.impactLever),
