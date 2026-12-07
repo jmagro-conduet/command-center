@@ -7,9 +7,10 @@ import type { Ctx, DrawerState } from './ui'
 import { ConfirmModal, ExtLink, Modal, StatusChip } from './ui'
 import { saveErr, newsWrite, deleteIdea } from './helpers'
 import { ActChip, CatChip } from './NewsTab'
+import { BriefSections, briefOf } from './Brief'
 import { IntakeFields } from './IdeaForm'
 import type { Intake } from '../../lib/roadmap/intake'
-import { ASKER_TYPES, IMPACT_LEVELS, IMPACT_LEVERS, cleanIntake, emptyIntake, missingIntake, operatorsAffected, outcomeOf, scoreNoteOf, sizeOf, suggestImpact, suggestReach } from '../../lib/roadmap/intake'
+import { cleanIntake, emptyIntake, missingIntake, operatorsAffected, outcomeOf, scoreNoteOf, suggestImpact, suggestReach } from '../../lib/roadmap/intake'
 
 const nowIso = () => new Date().toISOString()
 const krAll = (ctx: Ctx): Doc[] => ((ctx.v.meta && ctx.v.meta.objectives) || []).flatMap((o: Doc) => (o.krs || []).map((k: Doc) => Object.assign({ obj: o.name }, k)))
@@ -113,8 +114,6 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
   if (!c) return null
   const iv = (it?.intake || null) as Partial<Intake> | null
   const totalReq = missingIntake(null).length
-  const outcomeLine = outcomeOf(iv) || (it && it.story) || ''
-  const lab = (opts: [string, string][], k?: string) => (opts.find(o => o[0] === k) || [k, k])[1] || ''
   const lacking = it && it.horizon === 'idea' ? missingIntake(iv) : []
   const numv = (x: string) => (x.trim() === '' ? null : Number(x))
   const pv = riceScore({ reach: numv(f.reach), impact: numv(f.impact), conf: numv(f.conf), effort: numv(f.effort) })
@@ -187,26 +186,29 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
         <div><strong>Not ready for the cut line</strong>{lacking.length === totalReq ? `None of the ${totalReq} required details are filled in yet.` : `Missing ${lacking.length} of ${totalReq} details: ${lacking.map(m => m.label).join(', ')}.`}</div>
         {ctx.canEdit && <button type="button" className="rm-btn rm-btn--danger" onClick={() => setMode('edit')}>Complete the details</button>}
       </div>}
-      {it && outcomeLine && <div className="rm-why"><small>What should be possible</small>{outcomeLine}</div>}
-      {it && !outcomeLine && lacking.length === 0 && <div className="rm-why"><small>What should be possible</small><span className="rm-miss">Not filled in yet. Add it in Edit details before scoring.</span></div>}
       {it && ctx.canEdit && lacking.length === 0 && <div className="rm-dactions"><button type="button" className="rm-btn rm-btn--ghost" onClick={() => setMode('edit')}>Edit details</button></div>}
-      <dl className="rm-facts">
-        <dt>Lead</dt><dd>{c.lead || 'Not set'}</dd>
-        {iv && iv.problem && <><dt>Problem</dt><dd>{iv.problem}{iv.jtbdWho ? <span style={{ color: '#323232' }}> · felt by {iv.jtbdWho === 'player' ? 'players' : 'operators'}</span> : null}</dd></>}
-        {operatorsAffected(iv) && <><dt>Operators affected</dt><dd>{operatorsAffected(iv)}</dd></>}
-        {sizeOf(iv) && <><dt>How big</dt><dd>{sizeOf(iv)}</dd></>}
-        {iv && iv.askerName && <><dt>Asked by</dt><dd>{[lab(ASKER_TYPES, iv.askerType), iv.askerName].filter(Boolean).join(': ')}</dd></>}
-        {iv && iv.evidence && <><dt>Evidence</dt><dd>{iv.evidence}</dd></>}
-        {iv && iv.solution && <><dt>Proposed solution</dt><dd>{iv.solution}</dd></>}
-        {iv && iv.impactLevel && <><dt>Business impact</dt><dd>{lab(IMPACT_LEVELS, iv.impactLevel)}{iv.impactLever ? ' · moves ' + lab(IMPACT_LEVERS, iv.impactLever).toLowerCase() : ''}</dd></>}
-        {iv && iv.track && TRACKS[iv.track] && <><dt>Track</dt><dd>{TRACKS[iv.track].t} {TRACKS[iv.track].n}</dd></>}
-        {it && it.submittedBy && <><dt>Submitted by</dt><dd>{it.submittedBy}</dd></>}
-        {it && it.note && <><dt>Notes</dt><dd>{it.note}</dd></>}
-        {it && it.reason && <><dt>Why parked</dt><dd>{it.reason}</dd></>}
-        {it && safeUrl(it.docUrl) && <><dt>Document</dt><dd><ExtLink href={it.docUrl}>Open the full doc ↗</ExtLink></dd></>}
-        <dt>RICE</dt><dd>{c.score != null ? `Score ${c.score.toFixed(1)} (R ${r.reach} · I ${r.impact} · C ${r.conf}% · E ${r.effort})` : 'Not scored'}{r.scoredAt && <span style={{ color: '#323232' }}> · updated {fmt(String(r.scoredAt).slice(0, 10))}</span>}</dd>
-        {c.must && <><dt>Must have because</dt><dd>{r.mustReason || ''}</dd><dt>Aligned to</dt><dd>{ALIGN[r.mustAlign] || ''}{r.mustAlignDetail ? ': ' + r.mustAlignDetail : ''}{r.mustAt && <span style={{ color: '#323232' }}> · set {fmt(String(r.mustAt).slice(0, 10))}</span>}</dd></>}
-      </dl>
+      {/* The same headed sections as the brief, so the idea reads the same here as it does there. The score form is below. */}
+      <BriefSections b={briefOf(ctx, id)} skip={['Scoring and sizing', 'Notes']}>
+        <section>
+          <h3>Details</h3>
+          <dl>
+            <div><dt>Lead</dt><dd>{c.lead || 'Not set'}</dd></div>
+            {it && it.submittedBy && <div><dt>Submitted by</dt><dd>{it.submittedBy}</dd></div>}
+            {it && it.note && <div><dt>Notes</dt><dd>{it.note}</dd></div>}
+            {it && it.reason && <div><dt>Why parked</dt><dd>{it.reason}</dd></div>}
+            {it && safeUrl(it.docUrl) && <div><dt>Document</dt><dd><ExtLink href={it.docUrl}>Open the full doc ↗</ExtLink></dd></div>}
+          </dl>
+        </section>
+        {c.must && (
+          <section>
+            <h3>Must have</h3>
+            <dl>
+              <div><dt>Because</dt><dd>{r.mustReason || ''}</dd></div>
+              <div><dt>Aligned to</dt><dd>{ALIGN[r.mustAlign] || ''}{r.mustAlignDetail ? ': ' + r.mustAlignDetail : ''}{r.mustAt && <span style={{ color: '#323232' }}> · set {fmt(String(r.mustAt).slice(0, 10))}</span>}</dd></div>
+            </dl>
+          </section>
+        )}
+      </BriefSections>
       {ctx.canEdit && <>
         <form className="rm-form" onSubmit={saveScore} noValidate>
           <div className="full rm-eyebrow" style={{ marginBottom: 0 }}>RICE score</div>
