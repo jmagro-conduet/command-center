@@ -462,3 +462,12 @@
 .rm-picklist { display: grid; gap: 6px; margin-top: 14px; }
 .rm-pick { text-align: left; border: 1.5px solid var(--line-2); background: #fff; border-radius: 10px; padding: 10px 14px; font-size: 14px; font-weight: 500; cursor: pointer; font-family: var(--font-body); }
 .rm-pick:hover { background: var(--wash); }
+/* Optional detail in the idea form: out of the way until someone wants it */
+.rm-more { border-top: 1px solid rgba(0,0,0,0.09); padding-top: 12px; }
+.rm-more > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: #00787e; list-style: none; display: flex; align-items: center; gap: 8px; }
+.rm-more > summary::-webkit-details-marker { display: none; }
+.rm-more > summary::before { content: "+"; width: 20px; height: 20px; border-radius: 50%; background: var(--wash); display: inline-flex; align-items: center; justify-content: center; font-weight: 400; color: #000; }
+.rm-more[open] > summary::before { content: "–"; }
+.rm-moregrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.rm-moregrid .full { grid-column: 1 / -1; }
+@media (max-width: 560px) { .rm-moregrid { grid-template-columns: 1fr; } }

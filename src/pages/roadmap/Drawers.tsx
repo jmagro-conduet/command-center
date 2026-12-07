@@ -9,7 +9,7 @@ import { saveErr, newsWrite, deleteIdea } from './helpers'
 import { ActChip, CatChip } from './NewsTab'
 import { IntakeFields } from './IdeaForm'
 import type { Intake } from '../../lib/roadmap/intake'
-import { ASKER_TYPES, IMPACT_LEVELS, IMPACT_LEVERS, cleanIntake, emptyIntake, jtbdSentence, missingIntake, operatorsAffected } from '../../lib/roadmap/intake'
+import { ASKER_TYPES, IMPACT_LEVELS, IMPACT_LEVERS, cleanIntake, emptyIntake, missingIntake, operatorsAffected, outcomeOf, sizeOf } from '../../lib/roadmap/intake'
 
 const nowIso = () => new Date().toISOString()
 const krAll = (ctx: Ctx): Doc[] => ((ctx.v.meta && ctx.v.meta.objectives) || []).flatMap((o: Doc) => (o.krs || []).map((k: Doc) => Object.assign({ obj: o.name }, k)))
@@ -113,6 +113,7 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
   if (!c) return null
   const iv = (it?.intake || null) as Partial<Intake> | null
   const totalReq = missingIntake(null).length
+  const outcomeLine = outcomeOf(iv) || (it && it.story) || ''
   const lab = (opts: [string, string][], k?: string) => (opts.find(o => o[0] === k) || [k, k])[1] || ''
   const lacking = it && it.horizon === 'idea' ? missingIntake(iv) : []
   const numv = (x: string) => (x.trim() === '' ? null : Number(x))
@@ -145,8 +146,8 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
     e.preventDefault()
     if (!item.title.trim() || !it) return
     const ci = cleanIntake(intake)
-    // The story is the JTBD sentence when the structured fields are filled in; otherwise keep the existing story.
-    const story = jtbdSentence(ci) || item.story.trim()
+    // The story is the outcome line when it is filled in; otherwise keep the existing story.
+    const story = outcomeOf(ci) || item.story.trim()
     try { await ctx.writer.update('items', it.id, { title: item.title.trim(), story, intake: ci, owner: item.owner.trim(), horizon: item.hor, note: item.note.trim(), updatedAt: nowIso() }); setMode('view'); ctx.toast('Details saved') } catch { ctx.toast("Couldn't save. Try again.") }
   }
 
@@ -182,15 +183,15 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
         <div><strong>Not ready for the cut line</strong>{lacking.length === totalReq ? `None of the ${totalReq} required details are filled in yet.` : `Missing ${lacking.length} of ${totalReq} details: ${lacking.map(m => m.label).join(', ')}.`}</div>
         {ctx.canEdit && <button type="button" className="rm-btn rm-btn--danger" onClick={() => setMode('edit')}>Complete the details</button>}
       </div>}
-      {it && it.story && <div className="rm-why"><small>Customer story</small>{it.story}</div>}
-      {it && !it.story && lacking.length === 0 && <div className="rm-why"><small>Customer story</small><span className="rm-miss">No story yet. Add one in Edit details before scoring.</span></div>}
+      {it && outcomeLine && <div className="rm-why"><small>What should be possible</small>{outcomeLine}</div>}
+      {it && !outcomeLine && lacking.length === 0 && <div className="rm-why"><small>What should be possible</small><span className="rm-miss">Not filled in yet. Add it in Edit details before scoring.</span></div>}
       {it && ctx.canEdit && lacking.length === 0 && <div className="rm-dactions"><button type="button" className="rm-btn rm-btn--ghost" onClick={() => setMode('edit')}>Edit details</button></div>}
       <dl className="rm-facts">
         <dt>Lead</dt><dd>{c.lead || 'Not set'}</dd>
         {iv && iv.problem && <><dt>Problem</dt><dd>{iv.problem}{iv.jtbdWho ? <span style={{ color: '#323232' }}> · felt by {iv.jtbdWho === 'player' ? 'players' : 'operators'}</span> : null}</dd></>}
         {operatorsAffected(iv) && <><dt>Operators affected</dt><dd>{operatorsAffected(iv)}</dd></>}
-        {iv && (iv.painFreq || iv.painScale || iv.painCost) && <><dt>Pain today</dt><dd>{[iv.painFreq && 'How often: ' + iv.painFreq, iv.painScale && 'Touches: ' + iv.painScale, iv.painCost && 'Costs: ' + iv.painCost].filter(Boolean).join(' · ')}</dd></>}
-        {iv && iv.askerName && <><dt>Asked by</dt><dd>{lab(ASKER_TYPES, iv.askerType)}: {iv.askerName}</dd></>}
+        {sizeOf(iv) && <><dt>How big</dt><dd>{sizeOf(iv)}</dd></>}
+        {iv && iv.askerName && <><dt>Asked by</dt><dd>{[lab(ASKER_TYPES, iv.askerType), iv.askerName].filter(Boolean).join(': ')}</dd></>}
         {iv && iv.evidence && <><dt>Evidence</dt><dd>{iv.evidence}</dd></>}
         {iv && iv.solution && <><dt>Proposed solution</dt><dd>{iv.solution}</dd></>}
         {iv && iv.impactLevel && <><dt>Business impact</dt><dd>{lab(IMPACT_LEVELS, iv.impactLevel)}{iv.impactLever ? ' · moves ' + lab(IMPACT_LEVERS, iv.impactLever).toLowerCase() : ''}</dd></>}

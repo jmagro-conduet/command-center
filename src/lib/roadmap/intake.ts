@@ -1,6 +1,7 @@
-// Idea intake -- what a submission must carry before it can be scored in the cut line exercise.
-// Pure (no imports) so it can be tested with `node --test`. The fields mirror "Submitting new ideas" in the
-// P&T Framework: Quarterly Planning Process. The point of the checks is that Prod never has to chase the author.
+// Idea intake -- what a submission must carry before it can be briefed and scored in the cut line exercise.
+// Pure (no imports) so it can be tested with `node --test`. Five answers are required, all quick: the problem, who is asking,
+// how big it is, what should be possible when it is done, and the evidence. Everything else (a proposed solution, business impact,
+// track, which operators) is optional: the author adds it if they know it, and Prod sets the rest while scoring.
 
 export const TRACK_KEYS = ['inbound', 'core', 'ops', 'growth', 'expansion'] as const
 export const ASKER_TYPES: [string, string][] = [['client', 'Client'], ['prospect', 'Prospect'], ['internal', 'Internal team']]
@@ -11,7 +12,9 @@ export const IMPACT_LEVELS: [string, string][] = [['high', 'High'], ['medium', '
 export const IMPACT_LEVERS: [string, string][] = [['revenue', 'Revenue'], ['retention', 'Retention'], ['cost', 'Cost'], ['risk', 'Risk']]
 
 export interface Intake {
-  problem: string; painFreq: string; painScale: string; painCost: string
+  problem: string
+  size: string; outcome: string            // required: how big it is, and what should be possible when it is done
+  painFreq: string; painScale: string; painCost: string      // older ideas: how big it is, as three answers (read as one, see sizeOf)
   opsScope: string; opsWho: string          // optional: which operators feel it
   askerType: string; askerName: string
   evidence: string
@@ -22,47 +25,40 @@ export interface Intake {
 }
 
 export const emptyIntake = (): Intake => ({
-  problem: '', painFreq: '', painScale: '', painCost: '', opsScope: '', opsWho: '', askerType: '', askerName: '', evidence: '',
+  problem: '', size: '', outcome: '', painFreq: '', painScale: '', painCost: '', opsScope: '', opsWho: '', askerType: '', askerName: '', evidence: '',
   jtbdWhen: '', jtbdWho: 'operator', jtbdJob: '', jtbdOutcome: '', solution: '', impactLevel: '', impactLever: '', track: '',
 })
 
-/** Required fields in form order: [key, label shown in "Still needed", minimum trimmed length for free text]. */
-const REQUIRED: [keyof Intake, string, number][] = [
-  ['problem', 'Problem or opportunity', 15],
-  ['painFreq', 'How often it happens', 2],
-  ['painScale', 'How many players, operators or tickets', 2],
-  ['painCost', 'Time or money it costs today', 2],
-  ['askerType', "Who's asking", 1],
-  ['askerName', 'Which client, prospect or team', 2],
-  ['evidence', 'Evidence', 8],
-  ['jtbdWhen', 'Customer story: the situation', 5],
-  ['jtbdWho', 'Customer story: player or operator', 1],
-  ['jtbdJob', 'Customer story: the job', 5],
-  ['jtbdOutcome', 'Customer story: the outcome', 5],
-  ['solution', 'Proposed solution', 15],
-  ['impactLevel', 'Business impact level', 1],
-  ['impactLever', 'What it moves', 1],
-  ['track', 'Track', 1],
-]
-
-const ENUMS: Partial<Record<keyof Intake, readonly string[]>> = {
-  askerType: ASKER_TYPES.map(x => x[0]), jtbdWho: WHO_OPTS.map(x => x[0]),
-  impactLevel: IMPACT_LEVELS.map(x => x[0]), impactLever: IMPACT_LEVERS.map(x => x[0]), track: TRACK_KEYS,
-}
-
 const clean = (s: unknown) => String(s ?? '').trim()
 
-/** Fields that are missing or too thin, in form order. Empty array = ready for the cut line. */
-export function missingIntake(f: Partial<Intake> | null | undefined): { key: keyof Intake; label: string }[] {
+/** How big the problem is, as one line. Older ideas kept it as three answers (how often, how many, what it costs); those read as one. */
+export function sizeOf(f: Partial<Intake> | null | undefined): string {
   const src = f || {}
-  return REQUIRED.filter(([k, , min]) => {
-    const v = clean(src[k])
-    if (v.length < min) return true
-    const allowed = ENUMS[k]
-    return !!allowed && !allowed.includes(v)
-  }).map(([key, label]) => ({ key, label }))
+  return clean(src.size) || [src.painFreq, src.painScale, src.painCost].map(clean).filter(Boolean).join(' · ')
 }
 
+/** What should be possible once this is done. Older ideas kept it as a three-part customer story; that reads as the same thing. */
+export function outcomeOf(f: Partial<Intake> | null | undefined): string {
+  const src = f || {}
+  const own = clean(src.outcome)
+  if (own) return own
+  return clean(src.jtbdWhen) && clean(src.jtbdJob) && clean(src.jtbdOutcome) ? jtbdSentence(src) : ''
+}
+
+/** The five required answers in form order: [key, label shown in "Still needed", minimum trimmed length, how to read it]. */
+const REQUIRED: { key: keyof Intake; label: string; min: number; read: (f: Partial<Intake>) => string }[] = [
+  { key: 'problem', label: 'The problem', min: 15, read: f => clean(f.problem) },
+  { key: 'askerName', label: "Who's asking", min: 2, read: f => clean(f.askerName) },
+  { key: 'size', label: 'How big it is', min: 3, read: f => sizeOf(f) },
+  { key: 'outcome', label: 'What should be possible', min: 8, read: f => outcomeOf(f) },
+  { key: 'evidence', label: 'Evidence (or "none yet")', min: 4, read: f => clean(f.evidence) },
+]
+
+/** Required answers that are missing or too thin, in form order. Empty array = ready for the brief and the cut line. */
+export function missingIntake(f: Partial<Intake> | null | undefined): { key: keyof Intake; label: string }[] {
+  const src = f || {}
+  return REQUIRED.filter(r => r.read(src).length < r.min).map(r => ({ key: r.key, label: r.label }))
+}
 /** "All operators", "Some operators: MODO, Soaring Eagle" or "" when the author did not say. */
 export function operatorsAffected(f: Partial<Intake> | null | undefined): string {
   const src = f || {}
@@ -87,11 +83,11 @@ export function cleanIntake(f: Partial<Intake>): Intake {
   return out
 }
 
-/** The item document written to roadmap_docs `items`. `story` carries the JTBD sentence so existing views keep working. */
+/** The item document written to roadmap_docs `items`. `story` carries the outcome line so existing views keep working. */
 export function ideaDoc(f: Partial<Intake>, name: string, by: string | null, now: string, order: number): Record<string, unknown> {
   const intake = cleanIntake(f)
   return {
-    title: clean(name), story: jtbdSentence(intake), intake, theme: '', horizon: 'idea', priority: '', owner: '', assignedTo: '',
+    title: clean(name), story: outcomeOf(intake), intake, theme: '', horizon: 'idea', priority: '', owner: '', assignedTo: '',
     delivery: 'tbc', source: 'meeting', note: '', reason: '', order, submittedBy: by || '', createdAt: now, updatedAt: now,
   }
 }
@@ -141,22 +137,20 @@ export function buildBrief(i: BriefInput): Brief {
   const n = i.intake || {}
   const r = i.rice || {}
   const sections: BriefSection[] = []
-  const NONE = 'Not provided'
+  const NONE = 'Not provided', LATER = 'To be set in scoring'
 
   const pain: [string, string][] = []
   if (has(n.problem) && has(n.jtbdWho)) pain.push(['Felt by', clean(n.jtbdWho) === 'player' ? 'Players' : 'Operators'])
   if (operatorsAffected(n)) pain.push(['Operators', operatorsAffected(n)])
-  if (has(n.painFreq)) pain.push(['How often', clean(n.painFreq)])
-  if (has(n.painScale)) pain.push(['Touches', clean(n.painScale)])
-  if (has(n.painCost)) pain.push(['Costs today', clean(n.painCost)])
+  if (sizeOf(n)) pain.push(['How big', sizeOf(n)])
   sections.push({ h: 'The problem', text: clean(n.problem) || NONE, rows: pain })
   sections.push({ h: 'Who is asking', text: has(n.askerName) ? `${i.labels.asker ? i.labels.asker + ': ' : ''}${clean(n.askerName)}` : NONE })
   sections.push({ h: 'Evidence', text: clean(n.evidence) || NONE })
-  sections.push({ h: 'Customer story', text: jtbdSentence(n) || clean(i.story) || NONE })
-  sections.push({ h: 'Proposed solution', text: clean(n.solution) || NONE })
+  sections.push({ h: 'What should be possible', text: outcomeOf(n) || clean(i.story) || NONE })
+  sections.push({ h: 'Proposed solution', text: clean(n.solution) || 'To be shaped during sizing' })
   sections.push({
     h: 'Business impact', rows: [
-      ['Level', i.labels.impact || NONE], ['Moves', i.labels.lever || NONE], ['Track', i.labels.track || NONE],
+      ['Level', i.labels.impact || LATER], ['Moves', i.labels.lever || LATER], ['Track', i.labels.track || LATER],
     ],
   })
 
@@ -179,6 +173,8 @@ export function buildBrief(i: BriefInput): Brief {
   if (miss.length) open.push(miss.length === missingIntake(null).length ? 'None of the submission details were provided.' : `Submission is missing: ${miss.map(m => m.label.toLowerCase()).join(', ')}.`)
   const unset = [reach === null && 'reach', !has(r.impact) && 'impact', conf === null && 'confidence', effort === null && 'effort (engineer-sprints)'].filter(Boolean)
   if (unset.length) open.push(`Still to set: ${unset.join(', ')}.`)
+  const later = [!(has(n.impactLevel) && has(n.impactLever)) && 'business impact', !has(n.track) && 'track'].filter(Boolean)
+  if (later.length) open.push(`To set in scoring: ${later.join(', ')}.`)
 
   const meta = [i.list, i.submittedBy && `submitted by ${i.submittedBy}`, i.added && `added ${i.added}`].filter(Boolean).join(' · ')
   return { title: clean(i.title), meta, sections, open }
