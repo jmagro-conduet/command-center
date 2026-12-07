@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ArrowDown, ArrowUp, Star } from 'lucide-react'
 import type { Candidate } from '../../lib/roadmap/logic'
 import { ALIGN, CONF, IMPACT, candidates, fmt } from '../../lib/roadmap/logic'
 import type { Intake } from '../../lib/roadmap/intake'
@@ -38,7 +39,11 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
   const aboveKeys = new Set(split.above.map(r => r.key))
   const cap = capacityOf(v.planning && v.planning.engineers, v.planning && v.planning.sprints)
   const sum = capacitySummary(split.above, cap)
-  const runningOf = new Map(split.above.map((r, i) => [r.key, runningEffort(split.above)[i]]))
+  // The idea that takes the committed list past capacity, so the room can argue about that one.
+  const running = runningEffort(split.above)
+  const tipIdx = sum.capacity === null ? -1 : running.findIndex(n => n > sum.capacity!)
+  const tipKey = tipIdx >= 0 ? split.above[tipIdx].key : null
+  const tipTitle = tipKey ? all.find(c => c.key === tipKey)?.title : undefined
   // In rank order the committed ideas come first, then the line, then the rest. Other sorts have no line.
   const ordered = showCut ? [...C.filter(c => aboveKeys.has(c.key)), ...C.filter(c => !aboveKeys.has(c.key))] : C
   const cutIndex = showCut ? C.filter(c => aboveKeys.has(c.key)).length : -1
@@ -90,9 +95,9 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
     : <>{c.r[k] != null ? (k === 'conf' ? c.r[k] + '%' : c.r[k]) : '–'}</>
 
   const cutRow = (
-    <tr key="cut" className="cut"><td colSpan={9}><div className="rm-cutline">
+    <tr key="cut" className="cut"><td colSpan={8}><div className="rm-cutline">
       <span>{split.above.length === 0 ? 'Nothing is above the line yet.' : 'Above the line: ' + split.above.length + (split.above.length === 1 ? ' idea' : ' ideas') + ', committed for the quarter.'}{split.manual ? ' The line is set by hand.' : ''}</span>
-      {sum.over > 0 && <b className="rm-over">Over capacity by {sum.over} engineer-sprints</b>}
+      {sum.over > 0 && <b className="rm-over">Over capacity by {sum.over} engineer-sprints{tipTitle ? '. ' + tipTitle + ' takes it over.' : ''}</b>}
       {ed && <span className="cb">
         <button type="button" className="rm-mbtn" onClick={() => step('fewer')}>Fewer</button>
         <button type="button" className="rm-mbtn" onClick={() => step('more')}>More</button>
@@ -105,14 +110,12 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
     if (showCut && i === cutIndex) rows.push(cutRow)
     const isAbove = aboveKeys.has(c.key)
     rows.push(
-      <tr key={c.key} className={`${showCut && !isAbove ? 'below' : ''} ${c.must ? 'must' : ''}`}>
+      <tr key={c.key} className={`${showCut && !isAbove ? 'below' : ''} ${c.must ? 'must' : ''} ${c.key === tipKey ? 'tip' : ''}`}>
         <td className="rm-rank">{i + 1}</td>
         <td>
           <button type="button" className="rm-ttl" onClick={() => ctx.open({ kind: 'cand', id: c.key })}>{c.title}</button>
-          {c.must && <> <span className="rm-chip dark">Must have</span></>}
-          {showCut && split.movedAbove.has(c.key) && <> <span className="rm-chip plain">Moved above</span></>}
-          {showCut && split.movedBelow.has(c.key) && <> <span className="rm-chip plain">Moved below</span></>}
-          <div className="rm-sub-line">{c.src}{c.lead ? ' · ' + c.lead : ''}{c.added ? ' · added ' + fmt(c.added.slice(0, 10)) : ''}</div>
+          {c.must && <span className="rm-star" role="img" aria-label="Must have" title="Must have"><Star size={14} strokeWidth={1.5} fill="currentColor" /></span>}
+          <div className="rm-sub-line">{c.src}{c.lead ? ' · ' + c.lead : ''}{c.added ? ' · added ' + fmt(c.added.slice(0, 10)) : ''}{showCut && split.movedAbove.has(c.key) ? ' · moved above by hand' : ''}{showCut && split.movedBelow.has(c.key) ? ' · moved below by hand' : ''}</div>
           {c.must && c.r.mustReason && <div className="rm-mustr">{ALIGN[c.r.mustAlign] || ''}{c.r.mustAlignDetail ? ': ' + c.r.mustAlignDetail : ''} · {c.r.mustReason}</div>}
         </td>
         <td className="num">{num(c, 'reach', '1')}</td>
@@ -120,9 +123,8 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
         <td className="num">{sel(c, 'conf', CONF)}</td>
         <td className="num">{num(c, 'effort', '0.5')}</td>
         <td className="num">{c.score != null ? <span className="rm-score">{c.score.toFixed(1)}</span> : c.must ? <span className="rm-muted">–</span> : <span className="rm-chip plain">Not scored</span>}</td>
-        <td className="num">{showCut && isAbove ? <span className={sum.capacity !== null && (runningOf.get(c.key) ?? 0) > sum.capacity ? 'rm-over' : ''}>{runningOf.get(c.key)}</span> : <span className="rm-muted">–</span>}</td>
         <td className="num"><span className="rm-rowbtns">
-          {ed && showCut && c.ref.type === 'item' && !c.must && <button type="button" className="rm-mbtn" onClick={() => moveTo(c.key, isAbove ? 'below' : 'above')} aria-label={'Move ' + c.title + (isAbove ? ' below' : ' above') + ' the line'}>{isAbove ? 'Move below' : 'Move above'}</button>}
+          {ed && showCut && c.ref.type === 'item' && !c.must && <button type="button" className="rm-mbtn rm-ibtn" onClick={() => moveTo(c.key, isAbove ? 'below' : 'above')} aria-label={'Move ' + c.title + (isAbove ? ' below' : ' above') + ' the line'} title={isAbove ? 'Move below the line' : 'Move above the line'}>{isAbove ? <ArrowDown size={14} strokeWidth={1.5} /> : <ArrowUp size={14} strokeWidth={1.5} />}</button>}
           {c.ref.type === 'item' && (() => {
             // A brief is only offered once the submission is complete, so the team never reads a half-filled page.
             const why = briefBlocker(v.items.get(c.ref.id)?.intake as Partial<Intake> | null | undefined)
@@ -182,8 +184,8 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
       </div>
       <div className="rm-tbl-scroll">
         <table className="rm-rice">
-          <thead><tr><th>#</th><th>Item</th><th className="num">Reach</th><th className="num">Impact</th><th className="num">Confidence</th><th className="num">Effort</th><th className="num">Score</th><th className="num">Running</th><th /></tr></thead>
-          <tbody>{rows.length ? rows : <tr><td colSpan={9} className="rm-muted" style={{ padding: 20 }}>Nothing matches this filter.</td></tr>}</tbody>
+          <thead><tr><th>#</th><th>Item</th><th className="num">Reach</th><th className="num">Impact</th><th className="num">Confidence</th><th className="num">Effort</th><th className="num">Score</th><th /></tr></thead>
+          <tbody>{rows.length ? rows : <tr><td colSpan={8} className="rm-muted" style={{ padding: 20 }}>Nothing matches this filter.</td></tr>}</tbody>
         </table>
       </div>
       <details className="rm-about rm-ricehelp">

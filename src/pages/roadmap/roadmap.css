@@ -493,3 +493,6 @@
 .rm-capnote { margin: 0; font-size: 12px; }
 .rm-unsized { color: var(--warn); }
 .rm-over { color: var(--bad); font-weight: 600; }
+.rm-star { display: inline-flex; vertical-align: -2px; margin-left: 6px; color: var(--ink); }
+.rm-ibtn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; }
+.rm-rice tr.tip td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
