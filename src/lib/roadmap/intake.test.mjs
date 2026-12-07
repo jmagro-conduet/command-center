@@ -177,3 +177,11 @@ test('reach is a pick of four: any stored number snaps to its bucket, and the br
   assert.equal(reachRow({ rice: { reach: 2, impact: 1, conf: 50, effort: 2 } }), 'A few operators (2 to 4)')
   assert.equal(reachRow({ rice: {} }), 'Not set')
 })
+
+test('the author reads as a name: the email a person submitted with, tidied, and anything else kept as it is', () => {
+  assert.equal(I.authorName('john.magro@conduet.com'), 'John Magro')
+  assert.equal(I.authorName('nige_roberts-x@raphie.com'), 'Nige Roberts X')
+  assert.equal(I.authorName('SAM@raphie.com'), 'Sam')
+  assert.equal(I.authorName('Customer Success'), 'Customer Success')   // not an email: kept
+  assert.equal(I.authorName(''), ''); assert.equal(I.authorName(null), ''); assert.equal(I.authorName('@x.com'), '@x.com')
+})

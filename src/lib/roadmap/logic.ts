@@ -294,6 +294,7 @@ const addedOf = (it: Doc) => it.createdAt || (it.source === 'board' || it.source
 
 export interface Candidate {
   key: string; title: string; src: string; parked: boolean; lead: string; added: string
+  by: string             // who submitted the idea (their email), so the team knows who to ask
   ref: { type: 'linear' | 'item'; id: string }; r: Doc | Record<string, any>; score: number | null; must: boolean
 }
 export function candidates(v: ViewData): Candidate[] {
@@ -304,7 +305,7 @@ export function candidates(v: ViewData): Candidate[] {
   const fromItems: Candidate[] = mi.map(it => ({
     key: it.id, title: it.title,
     src: (it.horizon === 'parked' ? 'Parked' : HOR[it.horizon]) + (it.source === 'deck' ? ' · ELT proposal' : it.source === 'meeting' ? ' · added in a meeting' : it.source === 'news' ? ' · from industry news' : ' · Miro'),
-    parked: it.horizon === 'parked', lead: it.owner && it.owner !== 'Owner TBC' ? it.owner : '', added: addedOf(it),
+    parked: it.horizon === 'parked', lead: it.owner && it.owner !== 'Owner TBC' ? it.owner : '', added: addedOf(it), by: typeof it.submittedBy === 'string' ? it.submittedBy : '',
     ref: { type: 'item' as const, id: it.id }, r: {}, score: null, must: false,
   }))
   const C = fromItems

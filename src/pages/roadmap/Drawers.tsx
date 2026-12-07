@@ -10,7 +10,7 @@ import { ActChip, CatChip } from './NewsTab'
 import { BriefSections, briefOf } from './Brief'
 import { IntakeFields } from './IdeaForm'
 import type { Intake } from '../../lib/roadmap/intake'
-import { REACH, cleanIntake, emptyIntake, missingIntake, operatorsAffected, outcomeOf, reachLabel, scoreNoteOf, snapReach, suggestImpact, suggestReach } from '../../lib/roadmap/intake'
+import { REACH, authorName, cleanIntake, emptyIntake, missingIntake, operatorsAffected, outcomeOf, reachLabel, scoreNoteOf, snapReach, suggestImpact, suggestReach } from '../../lib/roadmap/intake'
 
 const nowIso = () => new Date().toISOString()
 const krAll = (ctx: Ctx): Doc[] => ((ctx.v.meta && ctx.v.meta.objectives) || []).flatMap((o: Doc) => (o.krs || []).map((k: Doc) => Object.assign({ obj: o.name }, k)))
@@ -192,7 +192,7 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
           <h3>Details</h3>
           <dl>
             <div><dt>Lead</dt><dd>{c.lead || 'Not set'}</dd></div>
-            {it && it.submittedBy && <div><dt>Submitted by</dt><dd>{it.submittedBy}</dd></div>}
+            {it && it.submittedBy && <div><dt>Author</dt><dd>{authorName(it.submittedBy)}{/^[^@\s]+@[^@\s]+$/.test(it.submittedBy) && <> · <a href={'mailto:' + it.submittedBy}>{it.submittedBy}</a></>}</dd></div>}
             {it && it.note && <div><dt>Notes</dt><dd>{it.note}</dd></div>}
             {it && it.reason && <div><dt>Why parked</dt><dd>{it.reason}</dd></div>}
             {it && safeUrl(it.docUrl) && <div><dt>Document</dt><dd><ExtLink href={it.docUrl}>Open the full doc ↗</ExtLink></dd></div>}

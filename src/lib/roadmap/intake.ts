@@ -112,6 +112,14 @@ export function effortAbove(rows: { effort: unknown }[], n: number): { used: num
 // ---------- RICE scoring suggestions ----------
 // The scorer sets Reach, Impact, Confidence and Effort. What the author already said is offered as a one-click suggestion, never applied.
 
+/** A readable author name from the email an idea was submitted with: john.magro@conduet.com is John Magro. Anything without an @ is kept as it is. */
+export function authorName(by: unknown): string {
+  const s = typeof by === 'string' ? by.trim() : ''
+  if (!s) return ''
+  if (!s.includes('@')) return s
+  return s.split('@')[0].split(/[._-]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1).toLowerCase()).join(' ') || s
+}
+
 /** Reach is out of the operators we have live. */
 export const LIVE_OPERATORS = 10
 

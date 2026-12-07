@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Star } from 'lucide-react'
 import type { Candidate } from '../../lib/roadmap/logic'
 import { ALIGN, CONF, IMPACT, candidates, fmt } from '../../lib/roadmap/logic'
 import type { Intake } from '../../lib/roadmap/intake'
-import { REACH, briefBlocker, capacityOf, reachLabel, snapReach } from '../../lib/roadmap/intake'
+import { REACH, authorName, briefBlocker, capacityOf, reachLabel, snapReach } from '../../lib/roadmap/intake'
 import { capacitySummary, moveAcross, runningEffort, splitCut, stepLine } from '../../lib/roadmap/cutline'
 import type { Ctx } from './ui'
 import { deleteIdea, saveErr } from './helpers'
@@ -120,7 +120,7 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
         <td>
           <button type="button" className="rm-ttl" onClick={() => ctx.open({ kind: 'cand', id: c.key })}>{c.title}</button>
           {c.must && <span className="rm-star" role="img" aria-label="Must have" title="Must have"><Star size={14} strokeWidth={1.5} fill="currentColor" /></span>}
-          <div className="rm-sub-line">{c.src}{c.lead ? ' · ' + c.lead : ''}{c.added ? ' · added ' + fmt(c.added.slice(0, 10)) : ''}{showCut && split.movedAbove.has(c.key) ? ' · moved above by hand' : ''}{showCut && split.movedBelow.has(c.key) ? ' · moved below by hand' : ''}</div>
+          <div className="rm-sub-line">{c.src}{c.lead ? ' · ' + c.lead : ''}{c.by ? <> · by <span title={c.by}>{authorName(c.by)}</span></> : ''}{c.added ? ' · added ' + fmt(c.added.slice(0, 10)) : ''}{showCut && split.movedAbove.has(c.key) ? ' · moved above by hand' : ''}{showCut && split.movedBelow.has(c.key) ? ' · moved below by hand' : ''}</div>
           {c.must && c.r.mustReason && <div className="rm-mustr">{ALIGN[c.r.mustAlign] || ''}{c.r.mustAlignDetail ? ': ' + c.r.mustAlignDetail : ''} · {c.r.mustReason}</div>}
         </td>
         <td className="num">{reachCell(c)}</td>
