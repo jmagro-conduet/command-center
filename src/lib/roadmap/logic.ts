@@ -5,6 +5,8 @@
 // Quarter, so the page can swap live data for a past-quarter snapshot without
 // any of this code knowing which one it has.
 
+import { snapReach } from './intake.ts'
+
 export interface Doc { id: string; [k: string]: any }
 export type DocMap = Map<string, Doc>
 
@@ -283,8 +285,10 @@ export function carried(p: Doc, q: Quarter): boolean {
 
 // ---------- Future Focus (RICE) ----------
 export function riceScore(r: Doc | Record<string, any>): number | null {
-  const ok = [r.reach, r.impact, r.conf, r.effort].every(x => typeof x === 'number' && !isNaN(x)) && r.effort > 0
-  return ok ? r.reach * r.impact * (r.conf / 100) / r.effort : null
+  // Reach is a pick (1, 3, 7 or 10). A number typed before the picks existed counts as the bucket it falls in.
+  const reach = snapReach(r.reach)
+  const ok = reach !== null && [r.impact, r.conf, r.effort].every(x => typeof x === 'number' && !isNaN(x)) && r.effort > 0
+  return ok ? reach * r.impact * (r.conf / 100) / r.effort : null
 }
 const addedOf = (it: Doc) => it.createdAt || (it.source === 'board' || it.source === 'legacy' ? '2026-09-14' : it.updatedAt || '')
 

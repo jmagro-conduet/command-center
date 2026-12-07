@@ -115,14 +115,32 @@ export function effortAbove(rows: { effort: unknown }[], n: number): { used: num
 /** Reach is out of the operators we have live. */
 export const LIVE_OPERATORS = 10
 
-/** Reach suggested by the idea's "Operators affected": one operator is 1, the operators named are counted, all is every live operator. */
+/** Reach is a pick, not a number: [score, short label, full label]. One operator, a few (2 to 4), most (5 to 9), all. */
+export const REACH: [string, string, string][] = [
+  ['1', 'One', 'One operator'], ['3', 'A few', 'A few operators (2 to 4)'], ['7', 'Most', 'Most operators (5 to 9)'], ['10', 'All', 'All operators'],
+]
+
+/** Any stored reach snaps to its bucket's score (1, 3, 7 or 10), so ideas scored with a typed number still land on a pick. Nothing or 0 is not set. */
+export function snapReach(n: unknown): number | null {
+  if (n === null || n === undefined || n === '') return null
+  const x = Number(n)
+  if (isNaN(x) || x <= 0) return null
+  return x <= 1 ? 1 : x <= 4 ? 3 : x <= 9 ? 7 : 10
+}
+export function reachLabel(n: unknown, long = false): string | null {
+  const s = snapReach(n)
+  const row = s === null ? undefined : REACH.find(([v]) => v === String(s))
+  return row ? row[long ? 2 : 1] : null
+}
+
+/** Reach suggested by the idea's "Operators affected": one operator is "One", the operators named are counted into a bucket, all is "All". */
 export function suggestReach(f: Partial<Intake> | null | undefined): { value: number; why: string } | null {
   const src = f || {}
   const scope = clean(src.opsScope)
   if (scope === 'one') return { value: 1, why: 'one operator' }
   if (scope === 'all') return { value: LIVE_OPERATORS, why: 'all operators' }
   const named = clean(src.opsWho).split(/,|;|\n|\band\b/i).map(s => s.trim()).filter(Boolean).length
-  if (scope === 'some' && named > 0) return { value: Math.min(named, LIVE_OPERATORS), why: `${named} operator${named === 1 ? '' : 's'} named` }
+  if (scope === 'some' && named > 0) return { value: snapReach(named) as number, why: `${named} operator${named === 1 ? '' : 's'} named` }
   return null
 }
 
@@ -186,9 +204,9 @@ export function buildBrief(i: BriefInput): Brief {
     ],
   })
 
-  const reach = numOrNull(r.reach), conf = numOrNull(r.conf), effort = numOrNull(r.effort)
+  const reach = snapReach(r.reach), conf = numOrNull(r.conf), effort = numOrNull(r.effort)
   const rows: [string, string][] = [
-    ['Reach', reach === null ? 'Not set' : `${reach} of ${LIVE_OPERATORS} operators`],
+    ['Reach', reachLabel(reach, true) || 'Not set'],
     ['Impact', i.labels.riceImpact || 'Not set'],
     ['Confidence', conf === null ? 'Not set' : `${conf}%`],
     ['Effort', effort === null ? 'Not set' : `${effort} engineer-sprints`],

@@ -10,7 +10,7 @@ import { ActChip, CatChip } from './NewsTab'
 import { BriefSections, briefOf } from './Brief'
 import { IntakeFields } from './IdeaForm'
 import type { Intake } from '../../lib/roadmap/intake'
-import { cleanIntake, emptyIntake, missingIntake, operatorsAffected, outcomeOf, scoreNoteOf, suggestImpact, suggestReach } from '../../lib/roadmap/intake'
+import { REACH, cleanIntake, emptyIntake, missingIntake, operatorsAffected, outcomeOf, reachLabel, scoreNoteOf, snapReach, suggestImpact, suggestReach } from '../../lib/roadmap/intake'
 
 const nowIso = () => new Date().toISOString()
 const krAll = (ctx: Ctx): Doc[] => ((ctx.v.meta && ctx.v.meta.objectives) || []).flatMap((o: Doc) => (o.krs || []).map((k: Doc) => Object.assign({ obj: o.name }, k)))
@@ -99,7 +99,7 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
   const it = c && c.ref.type === 'item' ? ctx.v.items.get(c.ref.id) : null
   const s = (k: string) => (r[k] != null ? String(r[k]) : '')
   const [f, setF] = useState({
-    reach: s('reach'), impact: s('impact'), conf: s('conf'), effort: s('effort'),
+    reach: snapReach(r.reach) != null ? String(snapReach(r.reach)) : '', impact: s('impact'), conf: s('conf'), effort: s('effort'),
     note: scoreNoteOf(r),
     must: !!r.mustHave, mustReason: r.mustReason || '', mustAlign: r.mustAlign || '', mustAlignDetail: r.mustAlignDetail || '',
   })
@@ -121,14 +121,13 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
   // What the author said, offered as one-click suggestions. Nothing is filled in for you.
   const sgReach = suggestReach(iv), sgImpact = suggestImpact(iv)
   const CONF_WORDS: Record<string, string> = { '100': '100% · evidence', '80': '80% · some evidence', '50': '50% · a hunch' }
-  const pickOne = (k: 'impact' | 'conf', v: string) => setF(p => ({ ...p, [k]: p[k] === v ? '' : v }))
+  const pickOne = (k: 'reach' | 'impact' | 'conf', v: string) => setF(p => ({ ...p, [k]: p[k] === v ? '' : v }))
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF(p => ({ ...p, [k]: e.target.value }))
 
   async function saveScore(e: React.FormEvent) {
     e.preventDefault(); setErr('')
     const data: Record<string, any> = { reach: numv(f.reach), impact: numv(f.impact), conf: numv(f.conf), effort: numv(f.effort), scoreNote: f.note.trim() }
-    if (['reach', 'effort'].some(k => data[k] != null && (isNaN(data[k]) || data[k] < 0))) { setErr('Reach and effort need to be numbers of 0 or more.'); return }
-    if (data.reach != null && data.reach > 10) { setErr('Reach is the number of operators, from 0 to 10.'); return }
+    if (data.effort != null && (isNaN(data.effort) || data.effort < 0)) { setErr('Effort needs to be a number of 0 or more.'); return }
     if (f.must) {
       if (f.mustReason.trim().length < 15) { setErr('Give a reason for the must have, at least a full sentence.'); return }
       if (!f.mustAlign) { setErr('Choose what the must have aligns to.'); return }
@@ -212,10 +211,14 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
       {ctx.canEdit && <>
         <form className="rm-form" onSubmit={saveScore} noValidate>
           <div className="full rm-eyebrow" style={{ marginBottom: 0 }}>RICE score</div>
-          <label>Reach · operators next quarter (0 to 10)<input type="number" min="0" step="1" inputMode="decimal" value={f.reach} onChange={set('reach')} placeholder="e.g. 3" />
+          <div className="full rm-pickrow"><span id="rm-pick-reach">Reach · how many operators</span>
+            <div className="rm-seg wide" role="group" aria-labelledby="rm-pick-reach">
+              {REACH.map(([v, , long]) => <button key={v} type="button" aria-pressed={f.reach === v} onClick={() => pickOne('reach', v)}>{long.replace(' operators', '')}</button>)}
+            </div>
             {sgReach && String(sgReach.value) !== f.reach
-              ? <button type="button" className="rm-hintbtn" onClick={() => setF(p => ({ ...p, reach: String(sgReach.value) }))}>Use {sgReach.value}: {sgReach.why}</button>
-              : !sgReach && operatorsAffected(iv) ? <small className="rm-hint">Author said: {operatorsAffected(iv)}</small> : null}</label>
+              ? <button type="button" className="rm-hintbtn" onClick={() => setF(p => ({ ...p, reach: String(sgReach.value) }))}>Use {reachLabel(sgReach.value)}: {sgReach.why}</button>
+              : !sgReach && operatorsAffected(iv) ? <small className="rm-hint">Author said: {operatorsAffected(iv)}</small> : null}
+          </div>
           <label>Effort · engineer-sprints (1 engineer for 1 sprint = 1)<input type="number" min="0" step="0.5" inputMode="decimal" value={f.effort} onChange={set('effort')} placeholder="e.g. 4" /></label>
           <div className="full rm-pickrow"><span id="rm-pick-impact">Impact per operator</span>
             <div className="rm-seg wide" role="group" aria-labelledby="rm-pick-impact">

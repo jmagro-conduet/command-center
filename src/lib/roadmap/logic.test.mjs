@@ -93,3 +93,13 @@ test('Board columns are Linear statuses: its own names, in its order, custom one
   assert.equal(R.statusName({ state: 'started' }), 'In Progress'); assert.equal(R.statusName({ state: 'planned', statusName: '' }), 'Planned')
   assert.equal(R.statusName({ state: 'backlog', statusName: 'On Hold' }), 'On Hold')
 })
+
+test('RICE score counts reach as its bucket (1, 3, 7 or 10), so a number typed earlier scores as the pick it falls in', () => {
+  const base = { impact: 2, conf: 100, effort: 2 }
+  assert.equal(R.riceScore({ ...base, reach: 3 }), 3)           // 3 x 2 x 1 / 2
+  assert.equal(R.riceScore({ ...base, reach: 4 }), 3)           // 4 snaps to a few (3)
+  assert.equal(R.riceScore({ ...base, reach: 6 }), 7)           // 6 snaps to most (7)
+  assert.equal(R.riceScore({ ...base, reach: 10 }), 10)
+  assert.equal(R.riceScore({ ...base, reach: 0 }), null)        // nothing reached is not scored
+  assert.equal(R.riceScore({ ...base, reach: null }), null)
+})

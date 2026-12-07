@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Star } from 'lucide-react'
 import type { Candidate } from '../../lib/roadmap/logic'
 import { ALIGN, CONF, IMPACT, candidates, fmt } from '../../lib/roadmap/logic'
 import type { Intake } from '../../lib/roadmap/intake'
-import { briefBlocker, capacityOf } from '../../lib/roadmap/intake'
+import { REACH, briefBlocker, capacityOf, reachLabel, snapReach } from '../../lib/roadmap/intake'
 import { capacitySummary, moveAcross, runningEffort, splitCut, stepLine } from '../../lib/roadmap/cutline'
 import type { Ctx } from './ui'
 import { deleteIdea, saveErr } from './helpers'
@@ -88,6 +88,11 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
         onBlur={e => { if (e.target.value.trim() !== String(c.r[k] ?? '')) saveRice(c.key, k, e.target.value.trim()) }}
         onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
     : <>{c.r[k] ?? '–'}</>
+  // Reach is a pick of four. Whatever was typed before the picks existed shows as the bucket it falls in.
+  const reachCell = (c: Candidate) => ed
+    ? <select value={snapReach(c.r.reach) != null ? String(snapReach(c.r.reach)) : ''} aria-label={`reach for ${c.title}`} onChange={e => saveRice(c.key, 'reach', e.target.value)}>
+        <option value="">–</option>{REACH.map(([val, short]) => <option key={val} value={val}>{val} · {short}</option>)}</select>
+    : <>{reachLabel(c.r.reach) ?? '–'}</>
   const sel = (c: Candidate, k: string, opts: [string, string][]) => ed
     ? <select value={c.r[k] != null ? String(c.r[k]) : ''} aria-label={`${k} for ${c.title}`} onChange={e => saveRice(c.key, k, e.target.value)}>
         <option value="">–</option>{opts.map(([val, l]) => <option key={val} value={val}>{l}</option>)}
@@ -118,7 +123,7 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
           <div className="rm-sub-line">{c.src}{c.lead ? ' · ' + c.lead : ''}{c.added ? ' · added ' + fmt(c.added.slice(0, 10)) : ''}{showCut && split.movedAbove.has(c.key) ? ' · moved above by hand' : ''}{showCut && split.movedBelow.has(c.key) ? ' · moved below by hand' : ''}</div>
           {c.must && c.r.mustReason && <div className="rm-mustr">{ALIGN[c.r.mustAlign] || ''}{c.r.mustAlignDetail ? ': ' + c.r.mustAlignDetail : ''} · {c.r.mustReason}</div>}
         </td>
-        <td className="num">{num(c, 'reach', '1')}</td>
+        <td className="num">{reachCell(c)}</td>
         <td className="num">{sel(c, 'impact', IMPACT)}</td>
         <td className="num">{sel(c, 'conf', CONF)}</td>
         <td className="num">{num(c, 'effort', '0.5')}</td>
@@ -191,7 +196,7 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
       <details className="rm-about rm-ricehelp">
       <summary>How RICE scoring works</summary>
       <div className="rm-rice-key" style={{ marginTop: 14 }}>
-        <div className="rm-rk"><b>Reach</b>Operators who would use it in the next quarter (0 to 10).</div>
+        <div className="rm-rk"><b>Reach</b>How many operators it touches: one (1), a few (2 to 4, scored 3), most (5 to 9, scored 7) or all (10).</div>
         <div className="rm-rk"><b>Impact</b>Per operator: 3 massive, 2 high, 1 medium, 0.5 low, 0.25 minimal.</div>
         <div className="rm-rk"><b>Confidence</b>100% evidence, 80% some evidence, 50% a hunch.</div>
         <div className="rm-rk"><b>Effort</b>Engineer-sprints: one engineer for one sprint is 1. Across product, engineering and Pixie.</div>

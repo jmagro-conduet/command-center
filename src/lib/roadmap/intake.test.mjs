@@ -88,7 +88,7 @@ test('brief: a complete, scored idea has nothing open and carries the submitted 
   assert.deepEqual(b.sections[0].rows, [['Felt by', 'Players'], ['How big', 'about 40 tickets a week, 10 agent hours']])
   assert.equal(b.sections.find(s => s.h === 'What should be possible').text, 'Players see why a deposit failed and can retry without contacting support')
   const sc = Object.fromEntries(b.sections.find(s => s.h === 'Scoring and sizing').rows)
-  assert.equal(sc.Reach, '3 of 10 operators'); assert.equal(sc['Scoring notes'], 'MODO, SE'); assert.equal(sc.Confidence, '80%'); assert.equal(sc.Effort, '4 engineer-sprints'); assert.equal(sc['RICE score'], '1.2'); assert.equal(sc.Rank, '3 of 39')
+  assert.equal(sc.Reach, 'A few operators (2 to 4)'); assert.equal(sc['Scoring notes'], 'MODO, SE'); assert.equal(sc.Confidence, '80%'); assert.equal(sc.Effort, '4 engineer-sprints'); assert.equal(sc['RICE score'], '1.2'); assert.equal(sc.Rank, '3 of 39')
   assert.equal(b.meta, 'Idea · submitted by a@b.co · added 1 Dec 2026')
 })
 
@@ -143,6 +143,8 @@ test('RICE suggestions come from what the author said, and are only suggestions'
   assert.deepEqual(I.suggestReach({ opsScope: 'all' }), { value: 10, why: 'all operators' })
   assert.deepEqual(I.suggestReach({ opsScope: 'some', opsWho: 'MODO, Soaring Eagle and BetSaracen' }), { value: 3, why: '3 operators named' })
   assert.deepEqual(I.suggestReach({ opsScope: 'some', opsWho: 'MODO' }), { value: 1, why: '1 operator named' })
+  assert.deepEqual(I.suggestReach({ opsScope: 'some', opsWho: 'A, B, C, D, E, F' }), { value: 7, why: '6 operators named' })   // 5 to 9 is most
+  assert.deepEqual(I.suggestReach({ opsScope: 'some', opsWho: 'A, B' }), { value: 3, why: '2 operators named' })              // 2 to 4 is a few
   assert.equal(I.suggestReach({ opsScope: 'some', opsWho: '' }), null)       // no names to count
   assert.equal(I.suggestReach({}), null); assert.equal(I.suggestReach(null), null)
   assert.equal(I.suggestReach({ opsScope: 'some', opsWho: Array.from({ length: 14 }, (_, i) => 'Op' + i).join(', ') }).value, 10)   // never above the live operators
@@ -164,4 +166,14 @@ test('brief: scoring is four plain rows plus one notes row, only when there is a
   assert.deepEqual(rows.map(r => r[0]), ['Reach', 'Impact', 'Confidence', 'Effort', 'RICE score', 'Rank'])
   const withNote = I.buildBrief(briefIn({ rice: { reach: 2, impact: 1, conf: 50, effort: 2, scoreNote: '2 Pixie devs' } }))
   assert.deepEqual(withNote.sections.find(s => s.h === 'Scoring and sizing').rows.at(-1), ['Scoring notes', '2 Pixie devs'])
+})
+
+test('reach is a pick of four: any stored number snaps to its bucket, and the brief says it in words', () => {
+  assert.deepEqual([0, 0.5, 1, 2, 4, 5, 9, 10, 14].map(n => I.snapReach(n)), [null, 1, 1, 3, 3, 7, 7, 10, 10])
+  assert.equal(I.snapReach(null), null); assert.equal(I.snapReach(''), null); assert.equal(I.snapReach('abc'), null); assert.equal(I.snapReach('3'), 3)
+  assert.deepEqual(I.REACH.map(r => r[0]), ['1', '3', '7', '10'])
+  assert.equal(I.reachLabel(4), 'A few'); assert.equal(I.reachLabel(6, true), 'Most operators (5 to 9)'); assert.equal(I.reachLabel(null), null)
+  const reachRow = o => I.buildBrief(briefIn(o)).sections.find(s => s.h === 'Scoring and sizing').rows.find(r => r[0] === 'Reach')[1]
+  assert.equal(reachRow({ rice: { reach: 2, impact: 1, conf: 50, effort: 2 } }), 'A few operators (2 to 4)')
+  assert.equal(reachRow({ rice: {} }), 'Not set')
 })
