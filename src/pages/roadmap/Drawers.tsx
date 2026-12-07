@@ -9,7 +9,7 @@ import { saveErr, newsWrite, deleteIdea } from './helpers'
 import { ActChip, CatChip } from './NewsTab'
 import { IntakeFields } from './IdeaForm'
 import type { Intake } from '../../lib/roadmap/intake'
-import { ASKER_TYPES, IMPACT_LEVELS, IMPACT_LEVERS, cleanIntake, emptyIntake, missingIntake, operatorsAffected, outcomeOf, sizeOf } from '../../lib/roadmap/intake'
+import { ASKER_TYPES, IMPACT_LEVELS, IMPACT_LEVERS, cleanIntake, emptyIntake, missingIntake, operatorsAffected, outcomeOf, scoreNoteOf, sizeOf, suggestImpact, suggestReach } from '../../lib/roadmap/intake'
 
 const nowIso = () => new Date().toISOString()
 const krAll = (ctx: Ctx): Doc[] => ((ctx.v.meta && ctx.v.meta.objectives) || []).flatMap((o: Doc) => (o.krs || []).map((k: Doc) => Object.assign({ obj: o.name }, k)))
@@ -99,7 +99,7 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
   const s = (k: string) => (r[k] != null ? String(r[k]) : '')
   const [f, setF] = useState({
     reach: s('reach'), impact: s('impact'), conf: s('conf'), effort: s('effort'),
-    reachNote: r.reachNote || '', impactNote: r.impactNote || '', confNote: r.confNote || '', effortNote: r.effortNote || '',
+    note: scoreNoteOf(r),
     must: !!r.mustHave, mustReason: r.mustReason || '', mustAlign: r.mustAlign || '', mustAlignDetail: r.mustAlignDetail || '',
   })
   const [item, setItem] = useState({ title: it?.title || '', story: it?.story || '', owner: it?.owner || '', hor: it?.horizon || 'idea', note: it?.note || '' })
@@ -119,11 +119,15 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
   const numv = (x: string) => (x.trim() === '' ? null : Number(x))
   const pv = riceScore({ reach: numv(f.reach), impact: numv(f.impact), conf: numv(f.conf), effort: numv(f.effort) })
   const krs = krAll(ctx)
+  // What the author said, offered as one-click suggestions. Nothing is filled in for you.
+  const sgReach = suggestReach(iv), sgImpact = suggestImpact(iv)
+  const CONF_WORDS: Record<string, string> = { '100': '100% · evidence', '80': '80% · some evidence', '50': '50% · a hunch' }
+  const pickOne = (k: 'impact' | 'conf', v: string) => setF(p => ({ ...p, [k]: p[k] === v ? '' : v }))
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF(p => ({ ...p, [k]: e.target.value }))
 
   async function saveScore(e: React.FormEvent) {
     e.preventDefault(); setErr('')
-    const data: Record<string, any> = { reach: numv(f.reach), impact: numv(f.impact), conf: numv(f.conf), effort: numv(f.effort), reachNote: f.reachNote.trim(), impactNote: f.impactNote.trim(), confNote: f.confNote.trim(), effortNote: f.effortNote.trim() }
+    const data: Record<string, any> = { reach: numv(f.reach), impact: numv(f.impact), conf: numv(f.conf), effort: numv(f.effort), scoreNote: f.note.trim() }
     if (['reach', 'effort'].some(k => data[k] != null && (isNaN(data[k]) || data[k] < 0))) { setErr('Reach and effort need to be numbers of 0 or more.'); return }
     if (data.reach != null && data.reach > 10) { setErr('Reach is the number of operators, from 0 to 10.'); return }
     if (f.must) {
@@ -207,14 +211,22 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
         <form className="rm-form" onSubmit={saveScore} noValidate>
           <div className="full rm-eyebrow" style={{ marginBottom: 0 }}>RICE score</div>
           <label>Reach · operators next quarter (0 to 10)<input type="number" min="0" step="1" inputMode="decimal" value={f.reach} onChange={set('reach')} placeholder="e.g. 3" />
-            {operatorsAffected(iv) && <small className="rm-hint">Author said: {operatorsAffected(iv)}</small>}</label>
-          <label>Who, specifically<input value={f.reachNote} onChange={set('reachNote')} placeholder="e.g. MODO, Soaring Eagle, BetSaracen" /></label>
-          <label>Impact per operator<select value={f.impact} onChange={set('impact')}><option value="">Not set</option>{IMPACT.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-          <label>What changes for them<input value={f.impactNote} onChange={set('impactNote')} placeholder="e.g. cuts escalations on deposits" /></label>
-          <label>Confidence<select value={f.conf} onChange={set('conf')}><option value="">Not set</option>{CONF.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-          <label>Evidence<input value={f.confNote} onChange={set('confNote')} placeholder="e.g. 3 operator asks, QA data" /></label>
+            {sgReach && String(sgReach.value) !== f.reach
+              ? <button type="button" className="rm-hintbtn" onClick={() => setF(p => ({ ...p, reach: String(sgReach.value) }))}>Use {sgReach.value}: {sgReach.why}</button>
+              : !sgReach && operatorsAffected(iv) ? <small className="rm-hint">Author said: {operatorsAffected(iv)}</small> : null}</label>
           <label>Effort · engineer-sprints (1 engineer for 1 sprint = 1)<input type="number" min="0" step="0.5" inputMode="decimal" value={f.effort} onChange={set('effort')} placeholder="e.g. 4" /></label>
-          <label>Who does the work<input value={f.effortNote} onChange={set('effortNote')} placeholder="e.g. 2 Pixie devs, 2 sprints = 4" /></label>
+          <div className="full rm-pickrow"><span id="rm-pick-impact">Impact per operator</span>
+            <div className="rm-seg wide" role="group" aria-labelledby="rm-pick-impact">
+              {IMPACT.map(([v, l]) => <button key={v} type="button" aria-pressed={f.impact === v} onClick={() => pickOne('impact', v)}>{l}</button>)}
+            </div>
+            {sgImpact && f.impact !== sgImpact.value && <button type="button" className="rm-hintbtn" onClick={() => setF(p => ({ ...p, impact: sgImpact.value }))}>Use {sgImpact.value}: {sgImpact.why}</button>}
+          </div>
+          <div className="full rm-pickrow"><span id="rm-pick-conf">Confidence</span>
+            <div className="rm-seg wide" role="group" aria-labelledby="rm-pick-conf">
+              {CONF.map(([v]) => <button key={v} type="button" aria-pressed={f.conf === v} onClick={() => pickOne('conf', v)}>{CONF_WORDS[v] || v + '%'}</button>)}
+            </div>
+          </div>
+          <label className="full">Notes (optional)<textarea style={{ minHeight: 60 }} value={f.note} onChange={set('note')} placeholder="e.g. 2 Pixie devs for 2 sprints. Cuts escalations on deposits." /></label>
           <p className="full" style={{ margin: 0, fontSize: 14, fontWeight: 500 }}>{pv != null ? `Score ${pv.toFixed(1)}` : 'Fill in all four to get a score.'}</p>
           <div className="full rm-eyebrow" style={{ marginTop: 6, marginBottom: 0 }}>Must have</div>
           <label className="full rm-mustbox"><input type="checkbox" checked={f.must} onChange={e => setF(p => ({ ...p, must: e.target.checked }))} /><span>Mark as a must have. It goes above every RICE score and above the capacity line.</span></label>

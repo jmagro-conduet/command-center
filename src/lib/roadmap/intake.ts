@@ -109,6 +109,38 @@ export function effortAbove(rows: { effort: unknown }[], n: number): { used: num
   return { used: Math.round(used * 100) / 100, unsized }
 }
 
+// ---------- RICE scoring suggestions ----------
+// The scorer sets Reach, Impact, Confidence and Effort. What the author already said is offered as a one-click suggestion, never applied.
+
+/** Reach is out of the operators we have live. */
+export const LIVE_OPERATORS = 10
+
+/** Reach suggested by the idea's "Operators affected": one operator is 1, the operators named are counted, all is every live operator. */
+export function suggestReach(f: Partial<Intake> | null | undefined): { value: number; why: string } | null {
+  const src = f || {}
+  const scope = clean(src.opsScope)
+  if (scope === 'one') return { value: 1, why: 'one operator' }
+  if (scope === 'all') return { value: LIVE_OPERATORS, why: 'all operators' }
+  const named = clean(src.opsWho).split(/,|;|\n|\band\b/i).map(s => s.trim()).filter(Boolean).length
+  if (scope === 'some' && named > 0) return { value: Math.min(named, LIVE_OPERATORS), why: `${named} operator${named === 1 ? '' : 's'} named` }
+  return null
+}
+
+/** Impact suggested by the author's optional High / Medium / Low guess. */
+export function suggestImpact(f: Partial<Intake> | null | undefined): { value: string; why: string } | null {
+  const level = clean((f || {}).impactLevel)
+  const map: Record<string, [string, string]> = { high: ['2', 'High'], medium: ['1', 'Medium'], low: ['0.5', 'Low'] }
+  return map[level] ? { value: map[level][0], why: `author guessed ${map[level][1].toLowerCase()} impact` } : null
+}
+
+/** One optional scoring note. Scores saved under the old form kept four notes (one per input); those read as one. */
+export function scoreNoteOf(r: Record<string, unknown> | null | undefined): string {
+  const src = r || {}
+  const own = clean(src.scoreNote)
+  if (own) return own
+  return [src.reachNote, src.impactNote, src.confNote, src.effortNote].map(clean).filter(Boolean).join(' · ')
+}
+
 // ---------- one-page brief ----------
 // Turns what the author submitted, plus the current RICE inputs, into a one-pager the team reads while scoring
 // and sizing. Pure: the component resolves display labels, this decides what to say and what is still open.
@@ -155,15 +187,15 @@ export function buildBrief(i: BriefInput): Brief {
   })
 
   const reach = numOrNull(r.reach), conf = numOrNull(r.conf), effort = numOrNull(r.effort)
-  const withNote = (v: string, note: unknown) => (has(note) ? `${v} (${clean(note)})` : v)
   const rows: [string, string][] = [
-    ['Reach', withNote(reach === null ? 'Not set' : `${reach} of 10 operators`, r.reachNote)],
-    ['Impact', withNote(i.labels.riceImpact || 'Not set', r.impactNote)],
-    ['Confidence', withNote(conf === null ? 'Not set' : `${conf}%`, r.confNote)],
-    ['Effort', withNote(effort === null ? 'Not set' : `${effort} engineer-sprints`, r.effortNote)],
+    ['Reach', reach === null ? 'Not set' : `${reach} of ${LIVE_OPERATORS} operators`],
+    ['Impact', i.labels.riceImpact || 'Not set'],
+    ['Confidence', conf === null ? 'Not set' : `${conf}%`],
+    ['Effort', effort === null ? 'Not set' : `${effort} engineer-sprints`],
     ['RICE score', i.score === null ? 'Not scored' : i.score.toFixed(1)],
   ]
   if (i.rank !== null) rows.push(['Rank', `${i.rank} of ${i.total}`])
+  if (scoreNoteOf(r)) rows.push(['Scoring notes', scoreNoteOf(r)])
   if (r.mustHave) rows.push(['Must have', [clean(r.mustReason), i.labels.mustAlign && `Aligned to ${i.labels.mustAlign}${has(r.mustAlignDetail) ? ': ' + clean(r.mustAlignDetail) : ''}`].filter(Boolean).join('. ')])
   sections.push({ h: 'Scoring and sizing', rows })
   if (has(i.note)) sections.push({ h: 'Notes', text: clean(i.note) })

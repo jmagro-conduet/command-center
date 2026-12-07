@@ -88,7 +88,7 @@ test('brief: a complete, scored idea has nothing open and carries the submitted 
   assert.deepEqual(b.sections[0].rows, [['Felt by', 'Players'], ['How big', 'about 40 tickets a week, 10 agent hours']])
   assert.equal(b.sections.find(s => s.h === 'What should be possible').text, 'Players see why a deposit failed and can retry without contacting support')
   const sc = Object.fromEntries(b.sections.find(s => s.h === 'Scoring and sizing').rows)
-  assert.equal(sc.Reach, '3 of 10 operators (MODO, SE)'); assert.equal(sc.Confidence, '80%'); assert.equal(sc.Effort, '4 engineer-sprints'); assert.equal(sc['RICE score'], '1.2'); assert.equal(sc.Rank, '3 of 39')
+  assert.equal(sc.Reach, '3 of 10 operators'); assert.equal(sc['Scoring notes'], 'MODO, SE'); assert.equal(sc.Confidence, '80%'); assert.equal(sc.Effort, '4 engineer-sprints'); assert.equal(sc['RICE score'], '1.2'); assert.equal(sc.Rank, '3 of 39')
   assert.equal(b.meta, 'Idea · submitted by a@b.co · added 1 Dec 2026')
 })
 
@@ -136,4 +136,32 @@ test('brief text is plain, sectioned, and says when nothing is outstanding', () 
   assert.ok(t.startsWith('Deposit retry\n')); assert.match(t, /THE PROBLEM\nOperators escalate/); assert.match(t, /How big: about 40 tickets a week/)
   assert.match(t, /STILL OPEN\nNothing outstanding\. Ready for the cut line\.\n$/)
   assert.match(I.briefText(I.buildBrief(briefIn({ rice: {}, score: null }))), /STILL OPEN\n- Still to set: reach, impact/)
+})
+
+test('RICE suggestions come from what the author said, and are only suggestions', () => {
+  assert.deepEqual(I.suggestReach({ opsScope: 'one', opsWho: 'MODO' }), { value: 1, why: 'one operator' })
+  assert.deepEqual(I.suggestReach({ opsScope: 'all' }), { value: 10, why: 'all operators' })
+  assert.deepEqual(I.suggestReach({ opsScope: 'some', opsWho: 'MODO, Soaring Eagle and BetSaracen' }), { value: 3, why: '3 operators named' })
+  assert.deepEqual(I.suggestReach({ opsScope: 'some', opsWho: 'MODO' }), { value: 1, why: '1 operator named' })
+  assert.equal(I.suggestReach({ opsScope: 'some', opsWho: '' }), null)       // no names to count
+  assert.equal(I.suggestReach({}), null); assert.equal(I.suggestReach(null), null)
+  assert.equal(I.suggestReach({ opsScope: 'some', opsWho: Array.from({ length: 14 }, (_, i) => 'Op' + i).join(', ') }).value, 10)   // never above the live operators
+  assert.deepEqual(I.suggestImpact({ impactLevel: 'high' }), { value: '2', why: 'author guessed high impact' })
+  assert.equal(I.suggestImpact({ impactLevel: 'medium' }).value, '1'); assert.equal(I.suggestImpact({ impactLevel: 'low' }).value, '0.5')
+  assert.equal(I.suggestImpact({}), null); assert.equal(I.suggestImpact({ impactLevel: 'huge' }), null)
+})
+
+test('one optional scoring note: the new note wins, and the four old notes read as one', () => {
+  assert.equal(I.scoreNoteOf({ scoreNote: ' 2 Pixie devs for 2 sprints ' }), '2 Pixie devs for 2 sprints')
+  assert.equal(I.scoreNoteOf({ reachNote: 'MODO, SE', impactNote: '', confNote: '3 asks', effortNote: '2 devs' }), 'MODO, SE · 3 asks · 2 devs')
+  assert.equal(I.scoreNoteOf({ scoreNote: 'new', reachNote: 'old' }), 'new')
+  assert.equal(I.scoreNoteOf({}), ''); assert.equal(I.scoreNoteOf(null), '')
+})
+
+test('brief: scoring is four plain rows plus one notes row, only when there is a note', () => {
+  const noNote = I.buildBrief(briefIn({ rice: { reach: 2, impact: 1, conf: 50, effort: 2 } }))
+  const rows = noNote.sections.find(s => s.h === 'Scoring and sizing').rows
+  assert.deepEqual(rows.map(r => r[0]), ['Reach', 'Impact', 'Confidence', 'Effort', 'RICE score', 'Rank'])
+  const withNote = I.buildBrief(briefIn({ rice: { reach: 2, impact: 1, conf: 50, effort: 2, scoreNote: '2 Pixie devs' } }))
+  assert.deepEqual(withNote.sections.find(s => s.h === 'Scoring and sizing').rows.at(-1), ['Scoring notes', '2 Pixie devs'])
 })
