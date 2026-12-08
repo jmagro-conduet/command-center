@@ -5,7 +5,7 @@ import {
 } from '../../lib/roadmap/logic'
 import type { Ctx, DrawerState } from './ui'
 import { ConfirmModal, ExtLink, Modal, StatusChip } from './ui'
-import { saveErr, newsWrite, deleteIdea } from './helpers'
+import { saveErr, newsWrite, deleteIdea, markIdeaDone } from './helpers'
 import { ActChip, CatChip } from './NewsTab'
 import { BriefSections, briefOf } from './Brief'
 import { IntakeFields } from './IdeaForm'
@@ -110,6 +110,7 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
   const [mode, setMode] = useState<'view' | 'edit'>('view')
   const [confirmDel, setConfirmDel] = useState(false)
   const [delBusy, setDelBusy] = useState(false)
+  const [doneBusy, setDoneBusy] = useState(false)
   useEffect(() => { document.querySelector('.rm-modal')?.scrollTo(0, 0) }, [mode])
   if (!c) return null
   const iv = (it?.intake || null) as Partial<Intake> | null
@@ -135,6 +136,12 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
     } else Object.assign(data, { mustHave: false, mustReason: '', mustAlign: '', mustAlignDetail: '', mustAt: '' })
     data.scoredAt = nowIso(); data.updatedAt = data.scoredAt
     try { await ctx.writer.set('rice', c!.key, data); ctx.closeDrawer(); ctx.toast(f.must ? 'Saved as a must have' : 'Score saved') } catch (er) { ctx.toast(saveErr(er, "Couldn't save the score. Try again.")) }
+  }
+  async function markDoneIdea() {
+    if (!it) return
+    setDoneBusy(true)
+    try { await markIdeaDone(ctx, it.id); ctx.closeDrawer(); ctx.toast('Marked as done. It is under Done.') }
+    catch (er) { ctx.toast(saveErr(er, "Couldn't mark it as done. Try again.")); setDoneBusy(false) }
   }
   async function confirmDeleteIdea() {
     if (!it) return
@@ -244,6 +251,10 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
           {err && <p className="full rm-err">{err}</p>}
           <div className="full rm-actions"><button type="button" className="rm-btn rm-btn--ghost" onClick={ctx.closeDrawer}>Cancel</button><button type="submit" className="rm-btn">Save score</button></div>
         </form>
+        {it && <div className="rm-delrow">
+          <span>Finished? Marking it done takes it out of Future Focus. It stays under Done, with its score, and can be reopened.</span>
+          <button type="button" className="rm-btn rm-btn--ghost" disabled={doneBusy} onClick={markDoneIdea}>Mark as done</button>
+        </div>}
         {it && <div className="rm-delrow">
           <span>Added by mistake, or a duplicate? Deleting removes the idea and its score.</span>
           <button type="button" className="rm-btn rm-btn--danger" onClick={() => setConfirmDel(true)}>Delete idea</button>

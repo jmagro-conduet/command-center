@@ -419,6 +419,7 @@
 .rm-modal .rm-btn.rm-btn--delete { background: var(--danger); color: #fff; }
 .rm-modal .rm-btn.rm-btn--delete:hover { opacity: 1; background: var(--danger-dark); }
 .rm-modal .rm-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.rm-delrow .rm-btn { white-space: nowrap; flex: none; }
 .rm-delrow { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(0,0,0,0.09); display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12px; color: #323232; }
 
 /* Who feels it toggle + operator hint (idea intake) */

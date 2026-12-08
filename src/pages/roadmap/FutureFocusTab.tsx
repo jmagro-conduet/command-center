@@ -6,7 +6,7 @@ import type { Intake } from '../../lib/roadmap/intake'
 import { REACH, authorName, briefBlocker, capacityOf, reachLabel, snapReach } from '../../lib/roadmap/intake'
 import { capacitySummary, moveAcross, runningEffort, splitCut, stepLine } from '../../lib/roadmap/cutline'
 import type { Ctx } from './ui'
-import { deleteIdea, saveErr } from './helpers'
+import { deleteIdea, markIdeaDone, saveErr } from './helpers'
 import { ConfirmModal } from './ui'
 import { IdeaModal } from './IdeaForm'
 import { BriefModal } from './Brief'
@@ -73,16 +73,10 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
   const moveTo = (key: string, to: 'above' | 'below') => commit(moveAcross(ranked, committed, slots, key, to))
   const step = (d: 'fewer' | 'more') => { const next = stepLine(ranked, committed, slots, d); if (next) commit(next) }
   const resetLine = () => writeLine({ committed: null, cutline: split.above.length })
-  // Done takes the idea out of Future Focus (it is kept under Done, with its score) and off the line, so nobody else is pulled in to fill its place.
   async function markDone(c: Candidate) {
     if (c.ref.type !== 'item') return
-    const now = new Date().toISOString()
-    try {
-      await ctx.writer.update('items', c.ref.id, { horizon: 'shipped', doneAt: now, doneFrom: v.items.get(c.ref.id)?.horizon || 'idea', updatedAt: now })
-      if (committed) { if (committed.includes(c.key)) await writeLine({ committed: committed.filter(k => k !== c.key) }) }
-      else if (aboveKeys.has(c.key)) await writeLine({ cutline: Math.max(0, slots - 1) })
-      ctx.toast('Marked as done. It is under Done.')
-    } catch (e) { ctx.toast(saveErr(e, "Couldn't mark it as done. Try again.")) }
+    try { await markIdeaDone(ctx, c.ref.id); ctx.toast('Marked as done. It is under Done.') }
+    catch (e) { ctx.toast(saveErr(e, "Couldn't mark it as done. Try again.")) }
   }
   async function reopen(id: string, from: string) {
     try { await ctx.writer.update('items', id, { horizon: from, doneAt: null, doneFrom: null, updatedAt: new Date().toISOString() }); ctx.toast('Back in Future Focus') }
