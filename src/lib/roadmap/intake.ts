@@ -217,7 +217,7 @@ export function buildBrief(i: BriefInput): Brief {
     ['Reach', reachLabel(reach, true) || 'Not set'],
     ['Impact', i.labels.riceImpact || 'Not set'],
     ['Confidence', conf === null ? 'Not set' : `${conf}%`],
-    ['Effort', effort === null ? 'Not set' : `${effort} engineer-sprints`],
+    ['Effort', effort === null ? 'Not set' : effort === 0 ? 'No dev effort' : `${effort} engineer-sprints`],
     ['RICE score', i.score === null ? 'Not scored' : i.score.toFixed(1)],
   ]
   if (i.rank !== null) rows.push(['Rank', `${i.rank} of ${i.total}`])

@@ -94,6 +94,26 @@ test('Board columns are Linear statuses: its own names, in its order, custom one
   assert.equal(R.statusName({ state: 'backlog', statusName: 'On Hold' }), 'On Hold')
 })
 
+test('effort 0 means no dev effort: it scores as if it were 0.5, and a negative effort still does not score', () => {
+  const base = { reach: 10, impact: 3, conf: 100 }
+  assert.equal(R.NO_DEV_EFFORT, 0.5)
+  assert.equal(R.riceScore({ ...base, effort: 0 }), 60)          // 10 x 3 x 1 / 0.5
+  assert.equal(R.riceScore({ ...base, effort: 0 }), R.riceScore({ ...base, effort: 0.5 }))
+  assert.equal(R.riceScore({ ...base, effort: 2 }), 15)          // real effort divides as before
+  assert.equal(R.riceScore({ ...base, effort: -1 }), null)
+  assert.equal(R.riceScore({ ...base, effort: null }), null)     // not estimated is still not scored
+})
+
+test('ideas marked done are listed newest first, with where they came from; plain shipped Board items are not', () => {
+  const v = R.emptyView()
+  v.items.set('a', { id: 'a', title: 'Older', horizon: 'shipped', doneAt: '2026-12-01T10:00:00.000Z', doneFrom: 'next', submittedBy: 'a@b.co' })
+  v.items.set('b', { id: 'b', title: 'Newer', horizon: 'shipped', doneAt: '2026-12-05T10:00:00.000Z' })
+  v.items.set('c', { id: 'c', title: 'Board item', horizon: 'shipped' })
+  v.items.set('d', { id: 'd', title: 'Reopened', horizon: 'idea', doneAt: null })
+  assert.deepEqual(R.doneIdeas(v).map(d => [d.id, d.from, d.by]), [['b', 'idea', ''], ['a', 'next', 'a@b.co']])
+  assert.equal(R.candidates(v).length, 1)                        // a done idea leaves Future Focus; the reopened one is back
+})
+
 test('RICE score counts reach as its bucket (1, 3, 7 or 10), so a number typed earlier scores as the pick it falls in', () => {
   const base = { impact: 2, conf: 100, effort: 2 }
   assert.equal(R.riceScore({ ...base, reach: 3 }), 3)           // 3 x 2 x 1 / 2

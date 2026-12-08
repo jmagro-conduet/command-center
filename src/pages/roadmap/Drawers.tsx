@@ -217,7 +217,7 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
               ? <button type="button" className="rm-hintbtn" onClick={() => setF(p => ({ ...p, reach: String(sgReach.value) }))}>Use {reachLabel(sgReach.value)}: {sgReach.why}</button>
               : !sgReach && operatorsAffected(iv) ? <small className="rm-hint">Author said: {operatorsAffected(iv)}</small> : null}
           </div>
-          <label>Effort · engineer-sprints (1 engineer for 1 sprint = 1)<input type="number" min="0" step="0.5" inputMode="decimal" value={f.effort} onChange={set('effort')} placeholder="e.g. 4" /></label>
+          <label>Effort · engineer-sprints (1 engineer for 1 sprint = 1). Enter 0 if it needs no engineering.<input type="number" min="0" step="0.5" inputMode="decimal" value={f.effort} onChange={set('effort')} placeholder="e.g. 4, or 0 for no dev" /></label>
           <div className="full rm-pickrow"><span id="rm-pick-impact">Impact per operator</span>
             <div className="rm-seg wide" role="group" aria-labelledby="rm-pick-impact">
               {IMPACT.map(([v, l]) => <button key={v} type="button" aria-pressed={f.impact === v} onClick={() => pickOne('impact', v)}>{l}</button>)}

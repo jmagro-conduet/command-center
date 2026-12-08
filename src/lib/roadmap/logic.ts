@@ -284,11 +284,22 @@ export function carried(p: Doc, q: Quarter): boolean {
 }
 
 // ---------- Future Focus (RICE) ----------
+/** An idea with effort 0 needs no engineering (it is built outside the team). It scores as if it cost this much, so it ranks as a cheap win; the capacity meter still counts 0. */
+export const NO_DEV_EFFORT = 0.5
 export function riceScore(r: Doc | Record<string, any>): number | null {
   // Reach is a pick (1, 3, 7 or 10). A number typed before the picks existed counts as the bucket it falls in.
   const reach = snapReach(r.reach)
-  const ok = reach !== null && [r.impact, r.conf, r.effort].every(x => typeof x === 'number' && !isNaN(x)) && r.effort > 0
-  return ok ? reach * r.impact * (r.conf / 100) / r.effort : null
+  const ok = reach !== null && [r.impact, r.conf, r.effort].every(x => typeof x === 'number' && !isNaN(x)) && r.effort >= 0
+  return ok ? reach * r.impact * (r.conf / 100) / (r.effort === 0 ? NO_DEV_EFFORT : r.effort) : null
+}
+
+/** Ideas marked done from Future Focus, newest first. Older Board items that are simply shipped carry no `doneAt` and are not listed. */
+export interface DoneIdea { id: string; title: string; by: string; doneAt: string; from: string }
+export function doneIdeas(v: ViewData): DoneIdea[] {
+  return [...v.items.values()]
+    .filter(it => it.horizon === 'shipped' && typeof it.doneAt === 'string' && it.doneAt)
+    .map(it => ({ id: it.id, title: it.title, by: typeof it.submittedBy === 'string' ? it.submittedBy : '', doneAt: it.doneAt as string, from: typeof it.doneFrom === 'string' && it.doneFrom ? it.doneFrom : 'idea' }))
+    .sort((a, b) => b.doneAt.localeCompare(a.doneAt))
 }
 const addedOf = (it: Doc) => it.createdAt || (it.source === 'board' || it.source === 'legacy' ? '2026-09-14' : it.updatedAt || '')
 

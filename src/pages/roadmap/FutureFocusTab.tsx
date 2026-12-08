@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, Star } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Star } from 'lucide-react'
 import type { Candidate } from '../../lib/roadmap/logic'
-import { ALIGN, CONF, IMPACT, candidates, fmt } from '../../lib/roadmap/logic'
+import { ALIGN, CONF, HOR, IMPACT, candidates, doneIdeas, fmt } from '../../lib/roadmap/logic'
 import type { Intake } from '../../lib/roadmap/intake'
 import { REACH, authorName, briefBlocker, capacityOf, reachLabel, snapReach } from '../../lib/roadmap/intake'
 import { capacitySummary, moveAcross, runningEffort, splitCut, stepLine } from '../../lib/roadmap/cutline'
@@ -11,8 +11,11 @@ import { ConfirmModal } from './ui'
 import { IdeaModal } from './IdeaForm'
 import { BriefModal } from './Brief'
 
+// The day it was marked done where the person is, not in UTC, so an evening tick does not read as tomorrow.
+const localDay = (iso: string) => { const d = new Date(iso); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
+
 type Sort = 'rank' | 'new' | 'old'
-type Filter = 'all' | 'active' | 'must' | 'unscored'
+type Filter = 'all' | 'active' | 'must' | 'unscored' | 'done'
 
 export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
   const { v } = ctx
@@ -29,7 +32,9 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
   if (sort === 'old') C.sort((a, b) => String(a.added || '9').localeCompare(String(b.added || '9')))
   const slots = Math.max(0, (v.planning && +v.planning.cutline) || 0)
   const scored = all.filter(c => c.score != null).length, musts = all.filter(c => c.must).length
-  const showCut = sort === 'rank'
+  const doneList = doneIdeas(v)
+  const doneMode = filter === 'done'
+  const showCut = sort === 'rank' && !doneMode
   const ed = ctx.canEdit && ctx.editing
 
   // The cut line. It is worked out on every idea, not on what the filter shows, so the totals never depend on the view.
@@ -68,6 +73,21 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
   const moveTo = (key: string, to: 'above' | 'below') => commit(moveAcross(ranked, committed, slots, key, to))
   const step = (d: 'fewer' | 'more') => { const next = stepLine(ranked, committed, slots, d); if (next) commit(next) }
   const resetLine = () => writeLine({ committed: null, cutline: split.above.length })
+  // Done takes the idea out of Future Focus (it is kept under Done, with its score) and off the line, so nobody else is pulled in to fill its place.
+  async function markDone(c: Candidate) {
+    if (c.ref.type !== 'item') return
+    const now = new Date().toISOString()
+    try {
+      await ctx.writer.update('items', c.ref.id, { horizon: 'shipped', doneAt: now, doneFrom: v.items.get(c.ref.id)?.horizon || 'idea', updatedAt: now })
+      if (committed) { if (committed.includes(c.key)) await writeLine({ committed: committed.filter(k => k !== c.key) }) }
+      else if (aboveKeys.has(c.key)) await writeLine({ cutline: Math.max(0, slots - 1) })
+      ctx.toast('Marked as done. It is under Done.')
+    } catch (e) { ctx.toast(saveErr(e, "Couldn't mark it as done. Try again.")) }
+  }
+  async function reopen(id: string, from: string) {
+    try { await ctx.writer.update('items', id, { horizon: from, doneAt: null, doneFrom: null, updatedAt: new Date().toISOString() }); ctx.toast('Back in Future Focus') }
+    catch (e) { ctx.toast(saveErr(e, "Couldn't reopen it. Try again.")) }
+  }
   const delItem = delKey ? all.find(c => c.key === delKey) : undefined
   async function confirmDelete() {
     if (!delItem || delItem.ref.type !== 'item') return
@@ -85,9 +105,10 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
 
   const num = (c: Candidate, k: string, step: string) => ed
     ? <input type="number" min="0" step={step} inputMode="decimal" key={`${c.key}-${k}-${c.r[k] ?? ''}`} defaultValue={c.r[k] ?? ''} aria-label={`${k} for ${c.title}`}
+        title={k === 'effort' ? '0 means no dev effort' : undefined}
         onBlur={e => { if (e.target.value.trim() !== String(c.r[k] ?? '')) saveRice(c.key, k, e.target.value.trim()) }}
         onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
-    : <>{c.r[k] ?? '–'}</>
+    : <>{k === 'effort' && c.r[k] === 0 ? 'No dev' : (c.r[k] ?? '–')}</>
   // Reach is a pick of four. Whatever was typed before the picks existed shows as the bucket it falls in.
   const reachCell = (c: Candidate) => ed
     ? <select value={snapReach(c.r.reach) != null ? String(snapReach(c.r.reach)) : ''} aria-label={`reach for ${c.title}`} onChange={e => saveRice(c.key, 'reach', e.target.value)}>
@@ -138,11 +159,23 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
               : <button type="button" className="rm-mbtn" onClick={() => setBriefId(c.key)} aria-label={`One-page brief for ${c.title}`}>Brief</button>
           })()}
           {ctx.canEdit && <button type="button" className="rm-mbtn" onClick={() => ctx.open({ kind: 'cand', id: c.key })}>{c.score != null || c.must ? 'Edit' : 'Score'}</button>}
+          {ed && c.ref.type === 'item' && <button type="button" className="rm-mbtn rm-ibtn" onClick={() => markDone(c)} aria-label={'Mark ' + c.title + ' as done'} title="Mark as done"><Check size={14} strokeWidth={1.5} /></button>}
           {ed && c.ref.type === 'item' && <button type="button" className="rm-mbtn del" onClick={() => setDelKey(c.key)} aria-label={`Delete ${c.title}`}>Delete</button>}
         </span></td>
       </tr>)
   })
   if (showCut && cutIndex >= ordered.length) rows.push(cutRow)
+  // Done: what was marked done, newest first. The score it had stays on the idea, so it can be reopened as it was.
+  const doneRows = doneList.map(d => (
+    <tr key={d.id} className="done">
+      <td className="rm-rank"><Check size={14} strokeWidth={1.5} aria-hidden="true" /></td>
+      <td>
+        <span className="rm-ttl">{d.title}</span>
+        <div className="rm-sub-line">Done {fmt(localDay(d.doneAt))} · was {HOR[d.from] || d.from}{d.by ? ' · by ' + authorName(d.by) : ''}</div>
+      </td>
+      <td colSpan={5} />
+      <td className="num"><span className="rm-rowbtns">{ed && <button type="button" className="rm-mbtn" onClick={() => reopen(d.id, d.from)} aria-label={'Reopen ' + d.title}>Reopen</button>}</span></td>
+    </tr>))
 
   const seg = <T extends string>(val: T, set: (v: T) => void, opts: [T, string][], label: string) => (
     <div className="rm-seg" role="group" aria-label={label}>{opts.map(([k, l]) => <button key={k} type="button" aria-pressed={val === k} onClick={() => set(k)}>{l}</button>)}</div>)
@@ -183,14 +216,16 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
       <div className="rm-pbar">
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {seg<Sort>(sort, setSort, [['rank', 'Rank'], ['new', 'Newest'], ['old', 'Oldest']], 'Sort by')}
-          {seg<Filter>(filter, setFilter, [['all', 'All'], ['active', 'Exclude parked'], ['must', 'Must haves'], ['unscored', 'Not scored']], 'Show')}
+          {seg<Filter>(filter, setFilter, [['all', 'All'], ['active', 'Exclude parked'], ['must', 'Must haves'], ['unscored', 'Not scored'], ['done', doneList.length ? 'Done (' + doneList.length + ')' : 'Done']], 'Show')}
         </div>
         <span className="rm-muted" style={{ fontSize: 13 }}>{scored} of {all.length} scored{musts ? ` · ${musts} must have${musts === 1 ? '' : 's'}` : ''}</span>
       </div>
       <div className="rm-tbl-scroll">
         <table className="rm-rice">
           <thead><tr><th>#</th><th>Item</th><th className="num">Reach</th><th className="num">Impact</th><th className="num">Confidence</th><th className="num">Effort</th><th className="num">Score</th><th /></tr></thead>
-          <tbody>{rows.length ? rows : <tr><td colSpan={8} className="rm-muted" style={{ padding: 20 }}>Nothing matches this filter.</td></tr>}</tbody>
+          <tbody>{doneMode
+            ? (doneRows.length ? doneRows : <tr><td colSpan={8} className="rm-muted" style={{ padding: 20 }}>Nothing has been marked done yet. Use the tick on an idea to mark it done.</td></tr>)
+            : (rows.length ? rows : <tr><td colSpan={8} className="rm-muted" style={{ padding: 20 }}>Nothing matches this filter.</td></tr>)}</tbody>
         </table>
       </div>
       <details className="rm-about rm-ricehelp">
@@ -199,7 +234,7 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
         <div className="rm-rk"><b>Reach</b>How many operators it touches: one (1), a few (2 to 4, scored 3), most (5 to 9, scored 7) or all (10).</div>
         <div className="rm-rk"><b>Impact</b>Per operator: 3 massive, 2 high, 1 medium, 0.5 low, 0.25 minimal.</div>
         <div className="rm-rk"><b>Confidence</b>100% evidence, 80% some evidence, 50% a hunch.</div>
-        <div className="rm-rk"><b>Effort</b>Engineer-sprints: one engineer for one sprint is 1. Across product, engineering and Pixie.</div>
+        <div className="rm-rk"><b>Effort</b>Engineer-sprints: one engineer for one sprint is 1. Across product, engineering and Pixie. Enter 0 when it needs no engineering: it scores as if it were 0.5 and adds nothing to capacity.</div>
         <div className="rm-rk"><b>Score</b>Reach × Impact × Confidence ÷ Effort. A guide for the ELT, not a decision.</div>
         <div className="rm-rk"><b>Must have</b>Goes above every RICE score and above the line. Needs a reason and what it aligns to: a key result, a customer commitment, compliance or a contract.</div>
       </div>

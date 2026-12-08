@@ -178,6 +178,13 @@ test('reach is a pick of four: any stored number snaps to its bucket, and the br
   assert.equal(reachRow({ rice: {} }), 'Not set')
 })
 
+test('the brief says "No dev effort" for effort 0, and still reports an unset effort as unset', () => {
+  const effortRow = o => I.buildBrief(briefIn(o)).sections.find(s => s.h === 'Scoring and sizing').rows.find(r => r[0] === 'Effort')[1]
+  assert.equal(effortRow({ rice: { reach: 2, impact: 1, conf: 50, effort: 0 } }), 'No dev effort')
+  assert.equal(effortRow({ rice: { reach: 2, impact: 1, conf: 50, effort: 4 } }), '4 engineer-sprints')
+  assert.equal(effortRow({ rice: {} }), 'Not set')
+})
+
 test('the author reads as a name: the email a person submitted with, tidied, and anything else kept as it is', () => {
   assert.equal(I.authorName('john.magro@conduet.com'), 'John Magro')
   assert.equal(I.authorName('nige_roberts-x@raphie.com'), 'Nige Roberts X')
