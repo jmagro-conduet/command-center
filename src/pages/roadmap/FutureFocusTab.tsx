@@ -35,6 +35,7 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
   const doneList = doneIdeas(v)
   const doneMode = filter === 'done'
   const showCut = sort === 'rank' && !doneMode
+  // Edit mode (the header toggle) is for typing into cells and deleting. Moving across the line, marking done and reopening show for anyone who can edit.
   const ed = ctx.canEdit && ctx.editing
 
   // The cut line. It is worked out on every idea, not on what the filter shows, so the totals never depend on the view.
@@ -118,7 +119,7 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
     <tr key="cut" className="cut"><td colSpan={8}><div className="rm-cutline">
       <span>{split.above.length === 0 ? 'Nothing is above the line yet.' : 'Above the line: ' + split.above.length + (split.above.length === 1 ? ' idea' : ' ideas') + ', committed for the quarter.'}{split.manual ? ' The line is set by hand.' : ''}</span>
       {sum.over > 0 && <b className="rm-over">Over capacity by {sum.over} engineer-sprints{tipTitle ? '. ' + tipTitle + ' takes it over.' : ''}</b>}
-      {ed && <span className="cb">
+      {ctx.canEdit && <span className="cb">
         <button type="button" className="rm-mbtn" onClick={() => step('fewer')}>Fewer</button>
         <button type="button" className="rm-mbtn" onClick={() => step('more')}>More</button>
         {split.manual && <button type="button" className="rm-mbtn" onClick={resetLine} title="Go back to the ranking at the same size">Reset to ranking</button>}
@@ -144,7 +145,7 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
         <td className="num">{num(c, 'effort', '0.5')}</td>
         <td className="num">{c.score != null ? <span className="rm-score">{c.score.toFixed(1)}</span> : c.must ? <span className="rm-muted">–</span> : <span className="rm-chip plain">Not scored</span>}</td>
         <td className="num"><span className="rm-rowbtns">
-          {ed && showCut && c.ref.type === 'item' && !c.must && <button type="button" className="rm-mbtn rm-ibtn" onClick={() => moveTo(c.key, isAbove ? 'below' : 'above')} aria-label={'Move ' + c.title + (isAbove ? ' below' : ' above') + ' the line'} title={isAbove ? 'Move below the line' : 'Move above the line'}>{isAbove ? <ArrowDown size={14} strokeWidth={1.5} /> : <ArrowUp size={14} strokeWidth={1.5} />}</button>}
+          {ctx.canEdit && showCut && c.ref.type === 'item' && !c.must && <button type="button" className="rm-mbtn rm-ibtn" onClick={() => moveTo(c.key, isAbove ? 'below' : 'above')} aria-label={'Move ' + c.title + (isAbove ? ' below' : ' above') + ' the line'} title={isAbove ? 'Move below the line' : 'Move above the line'}>{isAbove ? <ArrowDown size={14} strokeWidth={1.5} /> : <ArrowUp size={14} strokeWidth={1.5} />}</button>}
           {c.ref.type === 'item' && (() => {
             // A brief is only offered once the submission is complete, so the team never reads a half-filled page.
             const why = briefBlocker(v.items.get(c.ref.id)?.intake as Partial<Intake> | null | undefined)
@@ -153,7 +154,7 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
               : <button type="button" className="rm-mbtn" onClick={() => setBriefId(c.key)} aria-label={`One-page brief for ${c.title}`}>Brief</button>
           })()}
           {ctx.canEdit && <button type="button" className="rm-mbtn" onClick={() => ctx.open({ kind: 'cand', id: c.key })}>{c.score != null || c.must ? 'Edit' : 'Score'}</button>}
-          {ed && c.ref.type === 'item' && <button type="button" className="rm-mbtn rm-ibtn" onClick={() => markDone(c)} aria-label={'Mark ' + c.title + ' as done'} title="Mark as done"><Check size={14} strokeWidth={1.5} /></button>}
+          {ctx.canEdit && c.ref.type === 'item' && <button type="button" className="rm-mbtn rm-ibtn" onClick={() => markDone(c)} aria-label={'Mark ' + c.title + ' as done'} title="Mark as done"><Check size={14} strokeWidth={1.5} /></button>}
           {ed && c.ref.type === 'item' && <button type="button" className="rm-mbtn del" onClick={() => setDelKey(c.key)} aria-label={`Delete ${c.title}`}>Delete</button>}
         </span></td>
       </tr>)
@@ -168,7 +169,7 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
         <div className="rm-sub-line">Done {fmt(localDay(d.doneAt))} · was {HOR[d.from] || d.from}{d.by ? ' · by ' + authorName(d.by) : ''}</div>
       </td>
       <td colSpan={5} />
-      <td className="num"><span className="rm-rowbtns">{ed && <button type="button" className="rm-mbtn" onClick={() => reopen(d.id, d.from)} aria-label={'Reopen ' + d.title}>Reopen</button>}</span></td>
+      <td className="num"><span className="rm-rowbtns">{ctx.canEdit && <button type="button" className="rm-mbtn" onClick={() => reopen(d.id, d.from)} aria-label={'Reopen ' + d.title}>Reopen</button>}</span></td>
     </tr>))
 
   const seg = <T extends string>(val: T, set: (v: T) => void, opts: [T, string][], label: string) => (
