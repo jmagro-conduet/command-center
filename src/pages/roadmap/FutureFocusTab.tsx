@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, Check, Star } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, FileText, Gauge, Pencil, Star } from 'lucide-react'
 import type { Candidate } from '../../lib/roadmap/logic'
 import { ALIGN, CONF, HOR, IMPACT, candidates, doneIdeas, fmt } from '../../lib/roadmap/logic'
 import type { Intake } from '../../lib/roadmap/intake'
@@ -150,10 +150,13 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
             // A brief is only offered once the submission is complete, so the team never reads a half-filled page.
             const why = briefBlocker(v.items.get(c.ref.id)?.intake as Partial<Intake> | null | undefined)
             return why
-              ? <span title={why}><button type="button" className="rm-mbtn" disabled aria-label={`Brief for ${c.title} is not available. ${why}`}>Brief</button></span>
-              : <button type="button" className="rm-mbtn" onClick={() => setBriefId(c.key)} aria-label={`One-page brief for ${c.title}`}>Brief</button>
+              ? <span title={why}><button type="button" className="rm-mbtn rm-ibtn" disabled aria-label={`Brief for ${c.title} is not available. ${why}`}><FileText size={14} strokeWidth={1.5} /></button></span>
+              : <button type="button" className="rm-mbtn rm-ibtn" onClick={() => setBriefId(c.key)} aria-label={`One-page brief for ${c.title}`} title="One-page brief"><FileText size={14} strokeWidth={1.5} /></button>
           })()}
-          {ctx.canEdit && <button type="button" className="rm-mbtn" onClick={() => ctx.open({ kind: 'cand', id: c.key })}>{c.score != null || c.must ? 'Edit' : 'Score'}</button>}
+          {ctx.canEdit && (() => {
+            const scored = c.score != null || c.must
+            return <button type="button" className="rm-mbtn rm-ibtn" onClick={() => ctx.open({ kind: 'cand', id: c.key })} aria-label={(scored ? 'Edit ' : 'Score ') + c.title} title={scored ? 'Edit' : 'Score'}>{scored ? <Pencil size={14} strokeWidth={1.5} /> : <Gauge size={14} strokeWidth={1.5} />}</button>
+          })()}
           {ctx.canEdit && c.ref.type === 'item' && <button type="button" className="rm-mbtn rm-ibtn" onClick={() => markDone(c)} aria-label={'Mark ' + c.title + ' as done'} title="Mark as done"><Check size={14} strokeWidth={1.5} /></button>}
           {ed && c.ref.type === 'item' && <button type="button" className="rm-mbtn del" onClick={() => setDelKey(c.key)} aria-label={`Delete ${c.title}`}>Delete</button>}
         </span></td>
