@@ -116,12 +116,15 @@ test('a brief is allowed once the five answers are in; the optional detail never
   assert.match(I.briefBlocker({ ...I.emptyIntake(), problem: 'A real problem statement here.' }), /^4 submission details are still missing/)
 })
 
-test('brief: lists what is still open - RICE inputs not set, and business impact and track for scoring', () => {
-  const b = I.buildBrief(briefIn({ intake: full(), rice: { reach: 3 }, score: null, rank: null, labels: { ...briefIn().labels, impact: '', lever: '', track: '' } }))
+test('brief: lists what is still open - RICE inputs not set, and what it moves and the track for scoring', () => {
+  const b = I.buildBrief(briefIn({ intake: { ...full(), impactLever: '', track: '', impactLevel: '' }, rice: { reach: 3 }, score: null, rank: null, labels: { ...briefIn().labels, impact: '', lever: '', track: '' } }))
   assert.equal(b.open.length, 2)
-  assert.match(b.open[0], /^Still to set: impact, confidence, effort/); assert.match(b.open[1], /^To set in scoring: business impact, track\.$/)
+  assert.match(b.open[0], /^Still to set: impact, confidence, effort/); assert.match(b.open[1], /^To set in scoring: what it moves, track\.$/)
   assert.equal(b.sections.find(s => s.h === 'Proposed solution').text, 'To be shaped during sizing')
-  assert.deepEqual(b.sections.find(s => s.h === 'Business impact').rows.map(r => r[1]), ['To be set in scoring', 'To be set in scoring', 'To be set in scoring'])
+  // no impact level row unless an older idea has one
+  assert.deepEqual(b.sections.find(s => s.h === 'Business impact').rows, [['Moves', 'To be set in scoring'], ['Track', 'To be set in scoring']])
+  const old = I.buildBrief(briefIn({ labels: { ...briefIn().labels, impact: 'High' } }))
+  assert.deepEqual(old.sections.find(s => s.h === 'Business impact').rows[0], ['Level', 'High'])
   assert.ok(!b.sections.find(s => s.h === 'Scoring and sizing').rows.some(r => r[0] === 'Rank'))
 })
 test('brief: a legacy item with no intake says so, and a must have shows its reason', () => {

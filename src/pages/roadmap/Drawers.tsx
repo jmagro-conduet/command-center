@@ -171,7 +171,7 @@ function CandidateDrawer({ ctx, id }: { ctx: Ctx; id: string }) {
         <form className="rm-form" onSubmit={saveItem} noValidate>
           <label className="full">Name<input value={item.title} onChange={e => setItem({ ...item, title: e.target.value })} /></label>
           {!it.intake && <label className="full">Customer story<textarea value={item.story} onChange={e => setItem({ ...item, story: e.target.value })} placeholder="Who uses it, what Raphie does, and what changes for them" /></label>}
-          <IntakeFields f={intake} set={(k, v2) => setIntake(p => ({ ...p, [k]: v2 }))} bad={bad} />
+          <IntakeFields team f={intake} set={(k, v2) => setIntake(p => ({ ...p, [k]: v2 }))} bad={bad} />
           <label>List<select value={item.hor} onChange={e => setItem({ ...item, hor: e.target.value })}>{['idea', 'next', 'later', 'parked'].map(k => <option key={k} value={k}>{HOR[k].replace(' (Miro)', '')}</option>)}</select></label>
           <label className="full">Notes<textarea style={{ minHeight: 60 }} value={item.note} onChange={e => setItem({ ...item, note: e.target.value })} /></label>
           <div className="full rm-actions" style={{ alignItems: 'center' }}>

@@ -3,21 +3,22 @@ import { useAuth } from '../../context/AuthContext'
 import { TRACKS, newId } from '../../lib/roadmap/logic'
 import type { Intake } from '../../lib/roadmap/intake'
 import {
-  IMPACT_LEVELS, IMPACT_LEVERS, OPS_SCOPES, TRACK_KEYS, WHO_OPTS, emptyIntake, ideaDoc, missingIntake,
+  IMPACT_LEVERS, TRACK_KEYS, WHO_OPTS, emptyIntake, ideaDoc, missingIntake,
 } from '../../lib/roadmap/intake'
 import type { Ctx } from './ui'
 import { Modal } from './ui'
 import { saveErr } from './helpers'
 
-// The idea intake. Five quick answers make an idea ready to be briefed and scored; everything else is optional, so adding an idea
-// takes a couple of minutes, not a form. Prod sets business impact and track while scoring.
+// The idea intake. Five quick answers make an idea ready to be briefed and scored, and that is all the author is asked for.
+// Prod fills in what it moves and the track while scoring, and sets reach and impact from the scoring panel.
 
 type Setter = <K extends keyof Intake>(k: K, v: Intake[K]) => void
 
 const TRACK_OPTS: [string, string][] = TRACK_KEYS.map(k => [k, `${TRACKS[k].t} ${TRACKS[k].n}`])
 
-/** The intake as one controlled group. `bad` outlines required answers that are still missing. */
-export function IntakeFields({ f, set, bad }: { f: Intake; set: Setter; bad: Set<string> }) {
+/** The intake as one controlled group. `bad` outlines required answers that are still missing. `team` adds the three
+ *  fields only the team fills in while shaping an idea; the author's Add an idea form never shows them. */
+export function IntakeFields({ f, set, bad, team = false }: { f: Intake; set: Setter; bad: Set<string>; team?: boolean }) {
   const hi = (k: keyof Intake): React.CSSProperties | undefined => (bad.has(k) ? { borderColor: '#e53e3e', boxShadow: '0 0 0 1px #e53e3e' } : undefined)
   const txt = (k: keyof Intake) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => set(k, e.target.value as never)
   const pick = (k: keyof Intake, opts: [string, string][], blank = 'Choose one') => (
@@ -25,8 +26,6 @@ export function IntakeFields({ f, set, bad }: { f: Intake; set: Setter; bad: Set
       <option value="">{blank}</option>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
     </select>)
   const player = f.jtbdWho === 'player'
-  // The optional section opens by itself when an idea already has something in it, and is otherwise out of the way.
-  const [openMore] = useState(() => !!(f.solution || f.impactLevel || f.impactLever || f.track || f.opsScope || f.opsWho))
   return (
     <>
       <div className="full rm-whofeels">
@@ -45,18 +44,14 @@ export function IntakeFields({ f, set, bad }: { f: Intake; set: Setter; bad: Set
       <label className="full">Evidence (call notes, tickets or data; "none yet" is a fine answer)
         <textarea value={f.evidence} onChange={txt('evidence')} style={hi('evidence')} aria-invalid={bad.has('evidence')} placeholder="e.g. Zendesk tag deposit-failed (120 tickets in Oct), call with MODO on 12 Nov" /></label>
 
-      <details className="full rm-more" open={openMore}>
-        <summary>Add more detail if you know it (optional)</summary>
-        <div className="rm-moregrid">
-          <label>Operators affected{pick('opsScope', OPS_SCOPES, 'Choose')}</label>
-          <label>Which ones<input value={f.opsWho} onChange={txt('opsWho')} placeholder={f.opsScope === 'all' ? 'e.g. all 10 live operators' : f.opsScope === 'one' ? 'e.g. MODO' : 'e.g. MODO, Soaring Eagle, BetSaracen'} /></label>
+      {team && (
+        <>
           <label className="full">What we could build (Engineering shapes how during sizing)
             <textarea value={f.solution} onChange={txt('solution')} placeholder="e.g. Show the failure reason and a retry link inside the chat" /></label>
-          <label>Business impact{pick('impactLevel', IMPACT_LEVELS, 'High, medium or low')}</label>
           <label>What it moves{pick('impactLever', IMPACT_LEVERS, 'Revenue, retention, cost or risk')}</label>
-          <label className="full">Roadmap track{pick('track', TRACK_OPTS, 'Prod will set this if you leave it')}</label>
-        </div>
-      </details>
+          <label>Roadmap track{pick('track', TRACK_OPTS, 'Not set yet')}</label>
+        </>
+      )}
     </>
   )
 }

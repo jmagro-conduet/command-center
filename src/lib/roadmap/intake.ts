@@ -208,7 +208,9 @@ export function buildBrief(i: BriefInput): Brief {
   sections.push({ h: 'Proposed solution', text: clean(n.solution) || 'To be shaped during sizing' })
   sections.push({
     h: 'Business impact', rows: [
-      ['Level', i.labels.impact || LATER], ['Moves', i.labels.lever || LATER], ['Track', i.labels.track || LATER],
+      // Ideas are no longer asked for an impact level; older ones that have one keep showing it.
+      ...(i.labels.impact ? [['Level', i.labels.impact] as [string, string]] : []),
+      ['Moves', i.labels.lever || LATER], ['Track', i.labels.track || LATER],
     ],
   })
 
@@ -231,7 +233,7 @@ export function buildBrief(i: BriefInput): Brief {
   if (miss.length) open.push(miss.length === missingIntake(null).length ? 'None of the submission details were provided.' : `Submission is missing: ${miss.map(m => m.label.toLowerCase()).join(', ')}.`)
   const unset = [reach === null && 'reach', !has(r.impact) && 'impact', conf === null && 'confidence', effort === null && 'effort (engineer-sprints)'].filter(Boolean)
   if (unset.length) open.push(`Still to set: ${unset.join(', ')}.`)
-  const later = [!(has(n.impactLevel) && has(n.impactLever)) && 'business impact', !has(n.track) && 'track'].filter(Boolean)
+  const later = [!has(n.impactLever) && 'what it moves', !has(n.track) && 'track'].filter(Boolean)
   if (later.length) open.push(`To set in scoring: ${later.join(', ')}.`)
 
   const meta = [i.list, i.submittedBy && `submitted by ${i.submittedBy}`, i.added && `added ${i.added}`].filter(Boolean).join(' · ')
