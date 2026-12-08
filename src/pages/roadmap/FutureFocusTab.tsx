@@ -4,7 +4,7 @@ import type { Candidate } from '../../lib/roadmap/logic'
 import { ALIGN, CONF, HOR, IMPACT, candidates, doneIdeas, fmt } from '../../lib/roadmap/logic'
 import type { Intake } from '../../lib/roadmap/intake'
 import { REACH, authorName, briefBlocker, capacityOf, reachLabel, snapReach } from '../../lib/roadmap/intake'
-import { capacitySummary, moveAcross, runningEffort, splitCut, stepLine } from '../../lib/roadmap/cutline'
+import { capacitySummary, moveAcross, runningEffort, splitCut } from '../../lib/roadmap/cutline'
 import type { Ctx } from './ui'
 import { deleteIdea, markIdeaDone, saveErr } from './helpers'
 import { ConfirmModal } from './ui'
@@ -72,7 +72,6 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
     return writeLine(s.movedAbove.size + s.movedBelow.size === 0 ? { committed: null, cutline: s.above.length } : { committed: next })
   }
   const moveTo = (key: string, to: 'above' | 'below') => commit(moveAcross(ranked, committed, slots, key, to))
-  const step = (d: 'fewer' | 'more') => { const next = stepLine(ranked, committed, slots, d); if (next) commit(next) }
   const resetLine = () => writeLine({ committed: null, cutline: split.above.length })
   async function markDone(c: Candidate) {
     if (c.ref.type !== 'item') return
@@ -119,10 +118,8 @@ export default function FutureFocusTab({ ctx }: { ctx: Ctx }) {
     <tr key="cut" className="cut"><td colSpan={8}><div className="rm-cutline">
       <span>{split.above.length === 0 ? 'Nothing is above the line yet.' : 'Above the line: ' + split.above.length + (split.above.length === 1 ? ' idea' : ' ideas') + ', committed for the quarter.'}{split.manual ? ' The line is set by hand.' : ''}</span>
       {sum.over > 0 && <b className="rm-over">Over capacity by {sum.over} engineer-sprints{tipTitle ? '. ' + tipTitle + ' takes it over.' : ''}</b>}
-      {ctx.canEdit && <span className="cb">
-        <button type="button" className="rm-mbtn" onClick={() => step('fewer')}>Fewer</button>
-        <button type="button" className="rm-mbtn" onClick={() => step('more')}>More</button>
-        {split.manual && <button type="button" className="rm-mbtn" onClick={resetLine} title="Go back to the ranking at the same size">Reset to ranking</button>}
+      {ctx.canEdit && split.manual && <span className="cb">
+        <button type="button" className="rm-mbtn" onClick={resetLine} title="Go back to the ranking at the same size">Reset to ranking</button>
       </span>}
     </div></td></tr>
   )
