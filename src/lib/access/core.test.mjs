@@ -12,7 +12,7 @@ test('built-in profiles give each role exactly the pages it could always open, n
   assert.deepEqual(nav('qa'), ['report-card', 'log-ticket', 'bug-tracker', 'bulletin', 'leaderboard', 'learn'])
   assert.deepEqual(nav('admin'), ['executive-summary', 'analytics', 'report-card', 'log-ticket', 'submissions', 'bug-tracker', 'bulletin', 'leaderboard', 'learn'])
   assert.deepEqual(nav('operator'), ['executive-summary'])
-  assert.deepEqual(nav('superadmin'), ['strategy', 'roadmap', 'executive-summary', 'analytics', 'report-card', 'operators', 'customer-success', 'sales-funnel', 'eval-reports', 'log-ticket', 'submissions', 'bug-tracker', 'bulletin', 'leaderboard', 'learn'])
+  assert.deepEqual(nav('superadmin'), ['strategy', 'roadmap', 'collateral', 'executive-summary', 'analytics', 'report-card', 'operators', 'customer-success', 'sales-funnel', 'eval-reports', 'log-ticket', 'submissions', 'bug-tracker', 'bulletin', 'leaderboard', 'learn'])
   // the same page SETS as before the regrouping (nothing gained or lost)
   const OLD = { agent: ['log-ticket', 'bulletin', 'leaderboard', 'bug-tracker', 'learn'], qa: ['log-ticket', 'bulletin', 'leaderboard', 'report-card', 'bug-tracker', 'learn'], admin: ['log-ticket', 'bulletin', 'leaderboard', 'submissions', 'executive-summary', 'analytics', 'report-card', 'bug-tracker', 'learn'] }
   for (const [r, list] of Object.entries(OLD)) assert.deepEqual([...nav(r)].sort(), [...list].sort())
@@ -66,9 +66,10 @@ test('Users and Admin settings are SuperAdmin-only: no profile or override can g
 
 test('built-in admin-area access: only SuperAdmin by default; Roadmap/Strategy are edit for SuperAdmin only', () => {
   const m = (role) => A.computeAccess({ baseRole: role, accessProfile: null, profiles: profiles(), overrides: {} })
-  for (const r of ['agent', 'qa', 'admin', 'operator']) { assert.equal(m(r).users, 'none'); assert.equal(m(r)['admin-settings'], 'none'); assert.equal(m(r).roadmap, 'none'); assert.equal(m(r).strategy, 'none'); assert.equal(m(r).operators, 'none') }
+  for (const r of ['agent', 'qa', 'admin', 'operator']) { assert.equal(m(r).users, 'none'); assert.equal(m(r)['admin-settings'], 'none'); assert.equal(m(r).roadmap, 'none'); assert.equal(m(r).strategy, 'none'); assert.equal(m(r).operators, 'none'); assert.equal(m(r).collateral, 'none') }
   assert.equal(m('superadmin').users, 'view'); assert.equal(m('superadmin')['admin-settings'], 'view')
   assert.equal(m('superadmin').roadmap, 'edit'); assert.equal(m('superadmin').strategy, 'edit')
+  assert.equal(m('superadmin').collateral, 'view')   // a link-out page: view only, there is no edit level
 })
 
 test('a custom ELT profile: Roadmap and Strategy only, on any data role', () => {

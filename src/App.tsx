@@ -21,6 +21,7 @@ import BugTracker from './pages/BugTracker'
 import EvalReport from './pages/EvalReport'
 import Roadmap from './pages/Roadmap'
 import Strategy from './pages/Strategy'
+import Collateral from './pages/Collateral'
 import Home from './pages/Home'
 import Operators from './pages/Operators'
 import ComingSoon from './pages/ComingSoon'
@@ -31,7 +32,7 @@ import { canOpen } from './lib/access/core'
 const FOCUS_STALE_MS = 2 * 60 * 1000 // treat data as stale after 2 min away
 
 // ---- URLs. One page per path: / is Home, /strategy, /analytics, /settings, and so on.
-const ROUTABLE: Page[] = ['home', 'operators', 'customer-success', 'sales-funnel', 'log-ticket', 'bulletin', 'leaderboard', 'events', 'submissions', 'report', 'executive-summary', 'analytics', 'report-card', 'bug-tracker', 'users', 'learn', 'settings', 'eval-reports', 'roadmap', 'strategy']
+const ROUTABLE: Page[] = ['home', 'operators', 'customer-success', 'sales-funnel', 'log-ticket', 'bulletin', 'leaderboard', 'events', 'submissions', 'report', 'executive-summary', 'analytics', 'report-card', 'bug-tracker', 'users', 'learn', 'settings', 'eval-reports', 'roadmap', 'strategy', 'collateral']
 const pathFor = (p: Page) => (p === 'home' ? '/' : '/' + p)
 function pageFromPath(pathname: string): Page | null {
   const seg = pathname.replace(/^\/+/, '').split('/')[0]
@@ -143,6 +144,7 @@ function AppShell() {
       case 'eval-reports': return <EvalReport  key={viewKey} />
       case 'roadmap':     return <Roadmap      key={viewKey} />
       case 'strategy':    return <Strategy     key={viewKey} />
+      case 'collateral':  return <Collateral   key={viewKey} />
       case 'users':       return <Settings     key={viewKey} initialTab="users" />
       case 'learn':       return <Learn        key={viewKey} />
       case 'settings':    return <Settings     key={viewKey} />

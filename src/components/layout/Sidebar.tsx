@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   Ticket, Megaphone, Trophy, Inbox, LayoutDashboard,
-  LineChart, ClipboardCheck, Bug, GraduationCap, Settings, LogOut, ChevronLeft, FileSearch, Milestone, Target, House, Building2, Handshake, Funnel,
+  LineChart, ClipboardCheck, Bug, GraduationCap, Settings, LogOut, ChevronLeft, FileSearch, Milestone, Target, House, Building2, Handshake, Funnel, Library,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { prefetchStrategy } from '../../lib/strategy/useStrategy'
@@ -45,6 +45,7 @@ export type Page =
   | 'eval-reports'
   | 'roadmap'
   | 'strategy'
+  | 'collateral'
 
 interface NavItem {
   id: Page
@@ -68,6 +69,7 @@ const BugTrackerIcon  = () => <Bug {...ICON} />
 const EvalReportsIcon = () => <FileSearch {...ICON} />
 const RoadmapIcon     = () => <Milestone {...ICON} />
 const StrategyIcon    = () => <Target {...ICON} />
+const CollateralIcon  = () => <Library {...ICON} />
 const HomeIcon        = () => <House {...ICON} />
 const OperatorsIcon   = () => <Building2 {...ICON} />
 const CustomerSuccessIcon = () => <Handshake {...ICON} />
@@ -97,6 +99,7 @@ const NAV_ICONS: Record<string, React.ReactNode> = {
   'bug-tracker':       <BugTrackerIcon />,
   'roadmap':           <RoadmapIcon />,
   'strategy':          <StrategyIcon />,
+  'collateral':        <CollateralIcon />,
   'operators':         <OperatorsIcon />,
   'customer-success':  <CustomerSuccessIcon />,
   'sales-funnel':      <SalesFunnelIcon />,

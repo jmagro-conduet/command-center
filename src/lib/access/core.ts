@@ -44,6 +44,7 @@ export const NAV_GROUPS: PageGroup[] = ['Company', 'Dashboards', 'Client operati
 export const PAGES: PageDef[] = [
   { key: 'strategy', label: 'Strategy', description: 'OKRs: Strategy on a Page, the monthly ELT review and its actions.', group: 'Company', hasEdit: true, nav: true },
   { key: 'roadmap', label: 'Roadmap', description: 'ELT view of the product roadmap, fed from Linear.', group: 'Company', hasEdit: true, nav: true },
+  { key: 'collateral', label: 'Collateral', description: 'Sales and marketing deck library: decks, templates, leave-behinds and brand files. Opens in Claude. Off by default.', group: 'Company', hasEdit: false, nav: true },
   { key: 'executive-summary', label: 'Executive Summary', description: 'Operator performance summary.', group: 'Dashboards', hasEdit: false, nav: true },
   { key: 'analytics', label: 'Analytics', description: 'Ticket and adoption analytics.', group: 'Dashboards', hasEdit: false, nav: true },
   { key: 'report-card', label: 'Report Card', description: 'AI quality report card.', group: 'Dashboards', hasEdit: false, nav: true },
