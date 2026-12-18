@@ -146,17 +146,17 @@ export default function CustomerSuccess() {
         {!weeklyMsg && <p className="cs-foot">Resolved and handed over are shares of Full Auto tickets until the helpdesk totals are connected. Cards marked "Needs" are waiting for their source.</p>}
       </Panel>
 
-      <Panel icon={TopicsIcon} ai title="What Raphie handles, by topic" sub={`${topicWeek ? `Week of ${fmtDay(topicWeek)}. ` : ''}The topic Full Auto recognised for each ticket, and how many Raphie resolved, for ${scope}.`} tag={<Tags source="snowflake" states={cs.sync} />}>
-        <TopicsTable read={cs.categories} customer={cust === null ? null : names.get(cust) || ''} />
-        {topicWeek && <p className="cs-foot">Resolved and handed over are Full Auto tickets. Tickets with no topic recorded are listed last. The small chart skips weeks with fewer than five tickets.</p>}
-      </Panel>
-
       {weeklyMsg
         ? <section className="hub-card cs-panel"><Notice>{weeklyMsg}</Notice></section>
         : <TrendCharts rows={trend} tagFor={s => <Tags source={s} states={cs.sync} />} />}
 
       <Panel icon={Building2} title="Customer portfolio" sub="Latest complete week. Select a row to filter the page to that customer." tag={<Tags source="snowflake" states={cs.sync} />}>
         <PortfolioTable read={cs.portfolio} picked={cust} onPick={setCust} />
+      </Panel>
+
+      <Panel icon={TopicsIcon} ai title="What Raphie handles, by topic" sub={`${topicWeek ? `Week of ${fmtDay(topicWeek)}. ` : ''}The topic Full Auto recognised for each ticket, and how many Raphie resolved, for ${scope}.`} tag={<Tags source="snowflake" states={cs.sync} />}>
+        <TopicsTable read={cs.categories} customer={cust === null ? null : names.get(cust) || ''} />
+        {topicWeek && <p className="cs-foot">Resolved and handed over are Full Auto tickets. Tickets with no topic recorded are listed last. The small chart skips weeks with fewer than five tickets.</p>}
       </Panel>
 
       <details className="hub-card cs-panel cs-coverage">
