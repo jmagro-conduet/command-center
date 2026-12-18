@@ -15,14 +15,19 @@ const TICK = { fontSize: 11, fill: 'rgba(0, 0, 0, 0.55)' }
 interface Legend { label: string; color: string; dashed?: boolean }
 type Fmt = (v: number | null) => string
 
-function Tip(fmt: Record<string, { label: string; f: Fmt }>) {
+/** `extra` lists plain figures from the week's own row that are not drawn as a series, such as how many were rated. */
+function Tip(fmt: Record<string, { label: string; f: Fmt }>, extra: Record<string, { label: string; f: Fmt }> = {}) {
   return function TipContent({ active, payload, label }: TooltipContentProps) {
     if (!active || !payload || !payload.length) return null
+    const row = (payload[0].payload || {}) as Record<string, unknown>
     return (
       <div className="cs-tip">
         <b>Week of {fmtDay(String(label))}</b>
         {payload.filter(p => fmt[String(p.dataKey)]).map(p => (
           <div key={String(p.dataKey)}><i style={{ background: p.color || p.stroke as string || p.fill as string }} />{fmt[String(p.dataKey)].label}<span>{fmt[String(p.dataKey)].f(num(p.value))}</span></div>
+        ))}
+        {Object.entries(extra).map(([k, e]) => (
+          <div key={k}>{e.label}<span>{e.f(num(row[k]))}</span></div>
         ))}
       </div>
     )
@@ -60,6 +65,8 @@ export function TrendCharts({ rows, tagFor }: { rows: WeekRow[]; tagFor: TagFor 
   // The all-tickets split is used only when every week in the window has a total. A partial run (one customer has
   // totals, another does not) would cut the bars off part-way, so the chart stays on the Full Auto basis.
   const hasTickets = hasAll(rows, ['tickets'])
+  // Zendesk customers report good / bad, so their CSAT is a satisfied share rather than a score out of 5.
+  const hasSat = hasData(rows, ['sat_ai_pct', 'sat_human_pct'])
   const pctF = (v: number) => v + '%'
   const lineProps = { dot: { r: 2.5, strokeWidth: 0 }, strokeWidth: 2, isAnimationActive: false, connectNulls: false } as const
   return (
@@ -89,15 +96,27 @@ export function TrendCharts({ rows, tagFor }: { rows: WeekRow[]; tagFor: TagFor 
         </ResponsiveContainer>
       </Card>
 
-      <Card icon={Smile} source="helpdesk" tagFor={tagFor} title="CSAT, AI against human" sub="Out of 5" legend={[{ label: 'AI', color: C.ai }, { label: 'Human', color: C.human }]} empty={hasData(rows, ['csat_ai', 'csat_human']) ? undefined : NEED_HELPDESK}>
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={rows} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
-            {grid}{xAxis}{yAxis(v => fmtDec(v, 1), [3.5, 5])}
-            <Tooltip content={Tip({ csat_ai: { label: 'AI', f: v => fmtDec(v, 2) }, csat_human: { label: 'Human', f: v => fmtDec(v, 2) }, csat_blend: { label: 'Blended', f: v => fmtDec(v, 2) } })} />
-            <Line dataKey="csat_ai" stroke={C.ai} {...lineProps} /><Line dataKey="csat_human" stroke={C.human} {...lineProps} />
-          </LineChart>
-        </ResponsiveContainer>
-      </Card>
+      {hasSat ? (
+        <Card icon={Smile} source="helpdesk" tagFor={tagFor} title="CSAT, AI against human" sub="Share of rated tickets marked good" legend={[{ label: 'AI', color: C.ai }, { label: 'Human', color: C.human }]}>
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={rows} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+              {grid}{xAxis}{yAxis(pctF, [0, 100])}
+              <Tooltip content={Tip({ sat_ai_pct: { label: 'AI', f: v => fmtPct(v) }, sat_human_pct: { label: 'Human', f: v => fmtPct(v) } }, { sat_n: { label: 'Rated tickets', f: fmtInt } })} />
+              <Line dataKey="sat_ai_pct" stroke={C.ai} {...lineProps} /><Line dataKey="sat_human_pct" stroke={C.human} {...lineProps} />
+            </LineChart>
+          </ResponsiveContainer>
+        </Card>
+      ) : (
+        <Card icon={Smile} source="helpdesk" tagFor={tagFor} title="CSAT, AI against human" sub="Out of 5" legend={[{ label: 'AI', color: C.ai }, { label: 'Human', color: C.human }]} empty={hasData(rows, ['csat_ai', 'csat_human']) ? undefined : NEED_HELPDESK}>
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={rows} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+              {grid}{xAxis}{yAxis(v => fmtDec(v, 1), [3.5, 5])}
+              <Tooltip content={Tip({ csat_ai: { label: 'AI', f: v => fmtDec(v, 2) }, csat_human: { label: 'Human', f: v => fmtDec(v, 2) }, csat_blend: { label: 'Blended', f: v => fmtDec(v, 2) } })} />
+              <Line dataKey="csat_ai" stroke={C.ai} {...lineProps} /><Line dataKey="csat_human" stroke={C.human} {...lineProps} />
+            </LineChart>
+          </ResponsiveContainer>
+        </Card>
+      )}
 
       <Card icon={Clock} source="helpdesk" tagFor={tagFor} title="Handle time, AI against human" sub="Minutes" legend={[{ label: 'AI', color: C.ai }, { label: 'Human', color: C.human }]} empty={hasData(rows, ['ai_aht_min', 'human_aht_min']) ? undefined : 'Not connected yet. Human handle time arrives with the helpdesk feeds and AI handle time with a new Paddock model.'}>
         <ResponsiveContainer width="100%" height="100%">

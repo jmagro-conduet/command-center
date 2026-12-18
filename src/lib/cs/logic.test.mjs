@@ -6,7 +6,7 @@ import * as L from './logic.ts'
 const row = (o = {}) => ({
   week_start: '2026-12-07', tickets: null, full_auto_tickets: 2918, ai_resolved: 888, handed_over: 2030, human_only: null,
   full_auto_resolution_pct: 30.4, full_auto_handover_pct: 69.6, automation_pct: null, handover_share_pct: null, outcome_pct: null,
-  csat_ai: null, csat_human: null, csat_blend: null, ai_aht_min: null, human_aht_min: null, sla_met_pct: null, human_agents: null,
+  csat_ai: null, csat_human: null, csat_blend: null, sat_ai_pct: null, sat_human_pct: null, sat_pct: null, sat_n: null, ai_aht_min: null, human_aht_min: null, sla_met_pct: null, human_agents: null,
   tickets_per_agent: null, automation_target_pct: null, sla_target_pct: null, ...o,
 })
 
@@ -159,4 +159,33 @@ test('topic trend lines up on every week and leaves a gap where a week has too f
   assert.deepEqual(t.points, [25, null, 50])
   assert.deepEqual(L.categoryTrend(rows, 'close').points, [50, null, null])
   assert.deepEqual(L.categoryTrend(rows, 'missing').points, [null, null, null])
+})
+
+test('CSAT card shows the satisfied share with the rated count when Zendesk ratings exist, never converting to 1 to 5', () => {
+  const last = row({ sat_pct: 57.5, sat_n: 106, sat_ai_pct: 64.3, sat_human_pct: 56.5 })
+  const prev = row({ sat_pct: 70.1, sat_n: 90 })
+  const c = L.kpiCards(last, prev).find(k => k.key === 'csat')
+  assert.equal(c.label, 'CSAT (satisfied)'); assert.equal(c.value, '58%'); assert.equal(c.basis, 'of 106 rated')
+  assert.equal(c.meta, 'AI 64% · Human 57%')
+  assert.equal(c.chg.text, '\u221213 pts vs previous week'); assert.equal(c.chg.dir, 'bad')
+})
+
+test('CSAT card keeps the score out of 5 for sources that report it, and a dash when neither exists', () => {
+  const five = L.kpiCards(row({ csat_blend: 4.31, csat_ai: 4.5, csat_human: 4.2 }), null).find(k => k.key === 'csat')
+  assert.equal(five.label, 'CSAT (out of 5)'); assert.equal(five.value, '4.31')
+  const none = L.kpiCards(row(), null).find(k => k.key === 'csat')
+  assert.equal(none.value, L.DASH); assert.equal(none.needs, 'Needs Kustomer and Zendesk')
+})
+
+test('portfolio CSAT cell prefers the satisfied share, then the score out of 5, then a dash', () => {
+  assert.deepEqual(L.csatCell({ sat_pct: 83.5, csat_blend: null }), { text: '84%', unit: ' satisfied' })
+  assert.deepEqual(L.csatCell({ sat_pct: null, csat_blend: 4.3 }), { text: '4.30', unit: '' })
+  assert.deepEqual(L.csatCell({ sat_pct: null, csat_blend: null }), { text: L.DASH, unit: '' })
+})
+
+test('rows from before the satisfied columns exist (fields missing, not null) still show the 1 to 5 card and a dash', () => {
+  const old = row(); for (const k of ['sat_ai_pct', 'sat_human_pct', 'sat_pct', 'sat_n']) delete old[k]
+  const c = L.kpiCards(old, null).find(k => k.key === 'csat')
+  assert.equal(c.label, 'CSAT (out of 5)'); assert.equal(c.value, L.DASH)
+  assert.deepEqual(L.csatCell(old), { text: L.DASH, unit: '' })
 })

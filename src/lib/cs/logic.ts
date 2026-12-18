@@ -29,6 +29,11 @@ export interface WeekRow {
   automation_target_pct: number | null
   sla_target_pct: number | null
   csat_target?: number | null
+  /** Zendesk good / bad ratings: the share of rated tickets that were good, and how many were rated. */
+  sat_ai_pct: number | null
+  sat_human_pct: number | null
+  sat_pct: number | null
+  sat_n: number | null
 }
 
 export interface PortfolioRow extends WeekRow {
@@ -153,9 +158,7 @@ export function kpiCards(last: WeekRow | null, prev: WeekRow | null): Kpi[] {
       chg: chg(change(resolved, resolvedPrev, 1), 'pts', 1), meta: last.automation_target_pct !== null ? `Target ${fmtPct(last.automation_target_pct)}` : undefined },
     { key: 'handed', label: 'Escalated', tip: DEFS.handed, value: fmtPct(handed), basis,
       chg: chg(change(handed, handedPrev, 1), 'pts', -1) },
-    { key: 'csat', label: 'CSAT (out of 5)', tip: DEFS.csat, value: fmtDec(last.csat_blend, 2), needs: 'Needs Kustomer and Zendesk',
-      chg: chg(change(last.csat_blend, prev?.csat_blend ?? null, 2), 'pts', 1, 2),
-      meta: last.csat_ai !== null || last.csat_human !== null ? `AI ${fmtDec(last.csat_ai, 2)} · Human ${fmtDec(last.csat_human, 2)}` : undefined },
+    csatCard(last, prev),
     { key: 'aht', label: 'Human handle time', tip: DEFS.ahtHuman, value: last.human_aht_min === null ? DASH : fmtDec(last.human_aht_min, 1) + ' min', needs: 'Needs Kustomer and Zendesk',
       chg: chg(change(last.human_aht_min, prev?.human_aht_min ?? null, 1), 'min', -1),
       meta: last.ai_aht_min !== null ? `AI ${fmtDec(last.ai_aht_min, 1)} min` : undefined },
@@ -165,6 +168,28 @@ export function kpiCards(last: WeekRow | null, prev: WeekRow | null): Kpi[] {
       chg: chg(change(last.human_agents, prev?.human_agents ?? null, 0), '', 0, 0),
       meta: last.tickets_per_agent !== null ? `${fmtInt(last.tickets_per_agent)} tickets each` : undefined },
   ]
+}
+
+/**
+ * The CSAT card. Zendesk customers report good / bad, so when a week has ratings the card shows the share of
+ * rated tickets that were good, with the number rated beside it (a week can rest on very few). Sources that
+ * report 1 to 5 keep the score out of 5. Nothing converts one into the other.
+ */
+function csatCard(last: WeekRow, prev: WeekRow | null): Kpi {
+  if (num(last.sat_pct) !== null) {
+    return { key: 'csat', label: 'CSAT (satisfied)', tip: DEFS.csatSat, value: fmtPct(last.sat_pct, 0), basis: `of ${fmtInt(last.sat_n)} rated`,
+      chg: chg(change(last.sat_pct, prev?.sat_pct ?? null, 0), 'pts', 1, 0),
+      meta: num(last.sat_ai_pct) !== null || num(last.sat_human_pct) !== null ? `AI ${fmtPct(num(last.sat_ai_pct), 0)} · Human ${fmtPct(num(last.sat_human_pct), 0)}` : undefined }
+  }
+  return { key: 'csat', label: 'CSAT (out of 5)', tip: DEFS.csat, value: fmtDec(last.csat_blend, 2), needs: 'Needs Kustomer and Zendesk',
+    chg: chg(change(last.csat_blend, prev?.csat_blend ?? null, 2), 'pts', 1, 2),
+    meta: last.csat_ai !== null || last.csat_human !== null ? `AI ${fmtDec(last.csat_ai, 2)} · Human ${fmtDec(last.csat_human, 2)}` : undefined }
+}
+
+/** CSAT for the portfolio table: the satisfied share when there is one, else the score out of 5, else a dash. */
+export function csatCell(r: Pick<WeekRow, 'sat_pct' | 'csat_blend'>): { text: string; unit: string } {
+  if (num(r.sat_pct) !== null) return { text: fmtPct(num(r.sat_pct), 0), unit: ' satisfied' }
+  return { text: fmtDec(r.csat_blend, 2), unit: '' }
 }
 
 export function modoCards(last: ModoRow | null, prev: ModoRow | null): Kpi[] {
@@ -297,6 +322,7 @@ const DEFS = {
   resolved: 'Tickets gameLM fully automated, with no human and no escalation. Until helpdesk totals arrive this is the share of Full Auto tickets; afterwards it is the share of all tickets.',
   handed: 'Tickets Full Auto escalated to a human, on the same basis as Automated.',
   csat: 'Average survey rating out of 5. The headline blends the AI and human scores, weighted by responses.',
+  csatSat: 'Share of rated tickets the customer marked good, from Zendesk. Only rated tickets count, and the number rated is shown. AI is tickets Full Auto fully automated; Human is every other ticket.',
   ahtHuman: 'Average agent minutes on escalated and human-only tickets. The AI figure is minutes from the first Full Auto turn to resolution.',
   sla: "Share of tickets whose first reply met the customer's contracted SLA.",
   agents: 'Agents working tickets in the week.',
@@ -317,6 +343,7 @@ export const DEFINITIONS: [string, string][] = [
   ['Full Auto resolution rate', 'Automated tickets divided by Full Auto tickets. The trend chart also shows the escalated share, which is escalated tickets divided by Full Auto tickets. The two add up to 100%.'],
   ['Automation rate', 'Automated tickets divided by all tickets. Needs helpdesk totals. The portfolio uses it once they are connected.'],
   ['CSAT', DEFS.csat],
+  ['CSAT (satisfied)', DEFS.csatSat + ' Zendesk reports good or bad, not a score out of 5, so the two are never converted into each other: a customer shows one or the other. The all-customer figure covers the customers that report this way.'],
   ['AHT', DEFS.ahtHuman],
   ['SLA met', DEFS.sla],
   ['Human agents', 'Agents working tickets in the week, from the MODO app for MODO and from Snowflake agent tables for copilot customers.'],

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { DASH, fmtDay, fmtDec, fmtInt, fmtPct } from '../../lib/cs/logic'
+import { DASH, csatCell, fmtDay, fmtDec, fmtInt, fmtPct } from '../../lib/cs/logic'
 import type { Poc, PortfolioRow, Scenario } from '../../lib/cs/logic'
 import type { Read } from '../../lib/cs/useCs'
 
@@ -33,7 +33,7 @@ export function PortfolioTable({ read, picked, onPick }: { read: Read<PortfolioR
               <td className="n">{fmtInt(r.full_auto_tickets)}</td>
               <td className={'n' + miss(r.automation_value, r.automation_target_pct)}>{fmtPct(r.automation_value)}<small>{r.automation_value !== null ? ` ${r.automation_basis === 'all tickets' ? 'of all' : 'of Full Auto'}` : ''}</small></td>
               <td className="n">{fmtPct(r.automation_target_pct)}</td>
-              <td className="n">{fmtDec(r.csat_blend, 2)}</td>
+              <td className="n">{csatCell(r).text}<small>{csatCell(r).unit}</small></td>
               <td className="n">{r.human_aht_min === null ? DASH : fmtDec(r.human_aht_min, 1) + ' min'}</td>
               <td className={'n' + miss(r.sla_met_pct, r.sla_target_pct)}>{fmtPct(r.sla_met_pct)}</td>
               <td className="n">{fmtPct(r.sla_target_pct)}</td>
