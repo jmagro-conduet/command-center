@@ -179,16 +179,31 @@ export function modoChartRows(rows: ModoRow[]) {
 }
 
 // ---------------------------------------------------------------- headline
-export function headline(scope: string, last: WeekRow | null, prev: WeekRow | null): string {
-  if (!last) return ''
+/** A piece of the headline sentence; `b` marks the figures the page shows in bold. */
+export interface Seg { t: string; b?: boolean }
+
+export function headlineParts(scope: string, last: WeekRow | null, prev: WeekRow | null): Seg[] {
+  if (!last) return []
   const week = fmtDay(last.week_start)
   const rate = last.automation_pct ?? last.full_auto_resolution_pct
-  if (rate === null) return `In the week of ${week}, gameLM worked ${fmtInt(last.full_auto_tickets)} tickets for ${scope}.`
+  if (rate === null) return [{ t: 'In the week of ' }, { t: week, b: true }, { t: ', gameLM worked ' }, { t: `${fmtInt(last.full_auto_tickets)} tickets`, b: true }, { t: ` for ${scope}.` }]
   const base = last.automation_pct !== null ? `${fmtInt(last.tickets)} tickets` : `${fmtInt(last.full_auto_tickets)} Full Auto tickets`
   const prevRate = prev ? (last.automation_pct !== null ? prev.automation_pct : prev.full_auto_resolution_pct) : null
   const d = change(rate, prevRate, 1)
   const move = d === null ? '' : d === 0 ? ', level with the week before' : `, ${d > 0 ? 'up' : 'down'} ${fmtDec(Math.abs(d), 1)} points`
-  return `In the week of ${week}, gameLM resolved ${fmtPct(rate)} of ${base} for ${scope}${move}.`
+  return [{ t: 'In the week of ' }, { t: week, b: true }, { t: ', gameLM resolved ' }, { t: fmtPct(rate), b: true }, { t: ' of ' }, { t: base, b: true }, { t: ` for ${scope}${move}.` }]
+}
+
+export const headline = (scope: string, last: WeekRow | null, prev: WeekRow | null): string => headlineParts(scope, last, prev).map(s => s.t).join('')
+
+/** One sentence on which sources are feeding the page and which are still to come. */
+export function originLine(states: SyncState[]): string {
+  const has = (s: string) => states.some(x => x.source === s && !!x.last_success_at)
+  const live = [has('snowflake') && 'Full Auto outcomes', has('modo') && 'the Modo human team', has('helpdesk') && 'helpdesk totals, CSAT, handle time and SLA', has('playbooks') && 'scenarios', has('pipedrive') && 'POCs'].filter((x): x is string => !!x)
+  const waiting = [!has('helpdesk') && 'CSAT, handle time, SLA and all-ticket totals', !has('modo') && 'the Modo human team', !has('pipedrive') && 'POCs'].filter((x): x is string => !!x)
+  const join = (a: string[]) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0])
+  if (!live.length) return 'No source has connected yet.'
+  return `Connected: ${join(live)}.${waiting.length ? ` Not connected yet: ${join(waiting)}.` : ''}`
 }
 
 // ---------------------------------------------------------------- freshness

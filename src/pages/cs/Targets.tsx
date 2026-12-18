@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Target as TargetIcon } from 'lucide-react'
+import Ico from './Ico'
 import { DASH, fmtDay, fmtDec, fmtPct } from '../../lib/cs/logic'
 import { loadTargets, saveTarget } from '../../lib/cs/useCs'
 import type { Customer, Target } from '../../lib/cs/useCs'
@@ -50,7 +52,7 @@ export default function Targets({ customers, email, onSaved }: { customers: Cust
 
   return (
     <details className="hub-card cs-panel">
-      <summary><h2>Customer targets</h2><span className="cs-sub">Automation, SLA and CSAT targets from each customer's contract</span></summary>
+      <summary><Ico icon={TargetIcon} /><h2>Customer targets</h2><span className="cs-sub">Automation, SLA and CSAT targets from each customer's contract</span></summary>
       {err ? <p className="cs-msg">{err}</p> : (
         <div className="cs-targets">
           <div className="cs-tablewrap"><table className="cs-table">

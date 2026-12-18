@@ -97,3 +97,20 @@ test('every definition is written once and none is empty', () => {
   const names = L.DEFINITIONS.map(d => d[0]); assert.equal(new Set(names).size, names.length)
   for (const [, d] of L.DEFINITIONS) assert.ok(d.length > 20)
 })
+
+test('headline parts bold the week and the figures, and join back to the plain sentence', () => {
+  const last = row(), prev = row({ full_auto_resolution_pct: 28.4 })
+  const parts = L.headlineParts('MODO', last, prev)
+  assert.deepEqual(parts.filter(p => p.b).map(p => p.t), ['7 Dec', '30.4%', '2,918 Full Auto tickets'])
+  assert.equal(parts.map(p => p.t).join(''), L.headline('MODO', last, prev))
+  assert.deepEqual(L.headlineParts('MODO', null, null), [])
+})
+
+test('the origin line names what is connected and what is still to come', () => {
+  const at = '2026-12-17T20:00:00Z'
+  assert.equal(L.originLine([]), 'No source has connected yet.')
+  assert.equal(L.originLine([{ source: 'snowflake', cursor: null, last_success_at: at }, { source: 'playbooks', cursor: null, last_success_at: at }]),
+    'Connected: Full Auto outcomes and scenarios. Not connected yet: CSAT, handle time, SLA and all-ticket totals, the Modo human team and POCs.')
+  assert.match(L.originLine(['snowflake', 'helpdesk', 'modo', 'playbooks', 'pipedrive'].map(source => ({ source, cursor: null, last_success_at: at }))), /^Connected: .*\.$/)
+  assert.doesNotMatch(L.originLine([{ source: 'snowflake', cursor: null, last_success_at: null }]), /Full Auto outcomes/)
+})

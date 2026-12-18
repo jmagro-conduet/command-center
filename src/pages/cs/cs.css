@@ -1,13 +1,27 @@
 /* Customer Success. Hub tokens only (raphie-tokens.css). Green is the operator side, purple is what gameLM (the AI) did. */
 .cs-page { gap: 16px; }
-.cs-asof { font-size: 12px; color: var(--text-tertiary); }
+/* header */
+.cs-head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
+.cs-head-text { min-width: 0; max-width: 760px; }
+.cs-eyebrow { font-size: 11px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-tertiary); }
+.cs-head h1 { font-family: var(--font-display); font-size: 22px; font-weight: 700; margin: 2px 0 0; color: #000; }
+.cs-lede { font-size: 14px; line-height: 1.5; color: var(--text-secondary); margin: 6px 0 0; }
+.cs-lede b { font-weight: 600; color: #000; }
+.cs-origin { font-size: 13px; line-height: 1.45; color: var(--text-tertiary); margin: 4px 0 0; }
+
+/* icon tile */
+.cs-ico { border-radius: 10px; background: var(--border-subtle); color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.cs-ico.ai { background: var(--ai-bg); color: var(--ai-text); }
+
 .cs-filter { display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-tertiary); }
 .cs-filter select, .cs-select { font-family: var(--font-body); font-size: 13px; letter-spacing: 0; text-transform: none; color: #000; background: #fff; border: 1.5px solid var(--border-medium); border-radius: 10px; padding: 7px 10px; min-width: 180px; transition: all 0.15s; }
 .cs-select { min-width: 0; padding: 5px 8px; }
 .cs-filter select:focus-visible, .cs-select:focus-visible, .cs-form input:focus-visible, .cs-form select:focus-visible { outline: none; box-shadow: var(--focus-ring); border-color: var(--primary); }
 
 .cs-panel { gap: 14px; }
-.cs-panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.cs-panel-head { display: flex; align-items: flex-start; gap: 12px; }
+.cs-panel-title { flex: 1; min-width: 0; }
+.cs-panel-head .cs-tag { margin-left: auto; }
 .cs-panel h2 { font-family: var(--font-display); font-size: 15px; font-weight: 600; margin: 0; }
 .cs-sub { font-size: 13px; color: var(--text-secondary); margin: 2px 0 0; }
 .cs-foot { font-size: 12px; color: var(--text-tertiary); margin: 0; }
@@ -25,11 +39,12 @@ td.cs-msg { text-align: center; padding: 24px 12px; color: var(--text-tertiary);
 .cs-grid { display: grid; gap: 12px; }
 .cs-grid--kpi { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .cs-grid--charts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+.cs-grid--trend { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1180px) { .cs-grid--trend { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .cs-grid--trend { grid-template-columns: minmax(0, 1fr); } }
 .cs-kpi { border: 1px solid var(--border-default); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; background: #fff; }
-.cs-kpi-top { display: flex; align-items: center; gap: 8px; }
-.cs-ico { width: 26px; height: 26px; border-radius: 8px; background: var(--border-subtle); color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; flex: none; }
-.cs-ico.ai { background: var(--ai-bg); color: var(--ai-text); }
-.cs-kpi-label { font-size: 12px; font-weight: 500; color: var(--text-secondary); cursor: help; }
+.cs-kpi-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cs-kpi-label { align-self: flex-start; font-size: 13px; color: var(--text-secondary); cursor: help; text-decoration: underline dotted var(--border-strong); text-underline-offset: 3px; }
 .cs-kpi-label:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
 .cs-kpi-val { font-family: var(--font-display); font-size: 26px; font-weight: 700; line-height: 1.15; color: #000; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .cs-kpi-val small { font-family: var(--font-body); font-size: 12px; font-weight: 400; color: var(--text-tertiary); }
@@ -43,7 +58,13 @@ td.cs-msg { text-align: center; padding: 24px 12px; color: var(--text-tertiary);
 .cs-chart { margin: 0; border: 1px solid var(--border-default); border-radius: 14px; padding: 12px 14px 8px; min-width: 0; background: #fff; display: flex; flex-direction: column; gap: 6px; }
 .cs-chart figcaption { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .cs-chart figcaption b { font-size: 13px; font-weight: 600; }
-.cs-chart figcaption span { font-size: 12px; color: var(--text-tertiary); }
+.cs-chart figcaption .cs-cap > span { font-size: 12px; color: var(--text-tertiary); }
+.cs-chart--solo { border: 0; padding: 16px 18px 12px; gap: 8px; }
+.cs-chart--solo figcaption { flex-wrap: nowrap; align-items: flex-start; gap: 12px; }
+.cs-chart--solo figcaption .cs-cap { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cs-chart--solo figcaption b { font-family: var(--font-display); font-size: 15px; }
+.cs-chart--solo figcaption .cs-tag { align-self: flex-start; white-space: normal; text-align: right; max-width: 45%; font-size: 11px; }
+.cs-chart:not(.cs-chart--solo) figcaption .cs-cap { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .cs-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--text-secondary); }
 .cs-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .cs-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }

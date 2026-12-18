@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react'
 import { Bar, BarChart, CartesianGrid, ComposedChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { TooltipContentProps } from 'recharts'
-import { DASH, fmtDay, fmtDec, fmtInt, fmtPct, hasData, modoChartRows, num } from '../../lib/cs/logic'
+import { Bot, Clock, Inbox, ShieldCheck, Smile, Users } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import { DASH, SOURCES, fmtDay, fmtDec, fmtInt, fmtPct, hasData, modoChartRows, num } from '../../lib/cs/logic'
 import type { ModoRow, WeekRow } from '../../lib/cs/logic'
+import Ico from './Ico'
 
 // Series colours are fixed across the page and follow the Hub's roles: purple (--ai) is what gameLM did, blue
 // (--info) is what it handed to a human, teal (--primary) is the human side. Targets are a dashed grey line.
@@ -26,10 +29,19 @@ function Tip(fmt: Record<string, { label: string; f: Fmt }>) {
   }
 }
 
-function Card({ title, sub, legend, empty, children }: { title: string; sub?: string; legend: Legend[]; empty?: string; children: ReactNode }) {
+type Source = keyof typeof SOURCES
+type TagFor = (source: Source) => ReactNode
+
+// With an `icon` the chart is a card of its own (trend charts sit straight on the page, each with its own source tag);
+// without one it is the lighter bordered chart that sits inside a panel (the Modo section).
+function Card({ title, sub, legend, empty, children, icon, ai, source, tagFor }: { title: string; sub?: string; legend: Legend[]; empty?: string; children: ReactNode; icon?: LucideIcon; ai?: boolean; source?: Source; tagFor?: TagFor }) {
   return (
-    <figure className="cs-chart">
-      <figcaption><b>{title}</b>{sub && <span>{sub}</span>}</figcaption>
+    <figure className={icon ? 'hub-card cs-chart cs-chart--solo' : 'cs-chart'}>
+      <figcaption>
+        {icon && <Ico icon={icon} ai={ai} />}
+        <span className="cs-cap"><b>{title}</b>{sub && <span>{sub}</span>}</span>
+        {source && tagFor && tagFor(source)}
+      </figcaption>
       <div className="cs-legend">{legend.map(l => <span key={l.label}><i className={l.dashed ? 'dash' : ''} style={{ background: l.dashed ? undefined : l.color, borderColor: l.color }} />{l.label}</span>)}</div>
       <div className="cs-plot">{empty ? <p className="cs-chart-empty">{empty}</p> : children}</div>
     </figure>
@@ -44,15 +56,15 @@ const yAxis = (f: (v: number) => string, domain?: [number | 'auto', number | 'au
 const NEED_HELPDESK = 'Not connected yet. This arrives with the Kustomer and Zendesk feeds.'
 
 // ---------------------------------------------------------------- gameLM trends
-export function TrendCharts({ rows }: { rows: WeekRow[] }) {
+export function TrendCharts({ rows, tagFor }: { rows: WeekRow[]; tagFor: TagFor }) {
   const hasTickets = hasData(rows, ['tickets'])
   const rateKeys = hasData(rows, ['automation_pct']) ? ['automation_pct', 'handover_share_pct', 'outcome_pct'] : ['full_auto_resolution_pct', 'full_auto_handover_pct']
   const allBasis = rateKeys[0] === 'automation_pct'
   const pctF = (v: number) => v + '%'
   const lineProps = { dot: { r: 2.5, strokeWidth: 0 }, strokeWidth: 2, isAnimationActive: false, connectNulls: false } as const
   return (
-    <div className="cs-grid cs-grid--charts">
-      <Card title={hasTickets ? 'Tickets by who resolved them' : 'Full Auto tickets by outcome'} sub="Per week" legend={[{ label: 'Resolved by gameLM', color: C.ai }, { label: 'Handed over', color: C.hand }, ...(hasTickets ? [{ label: 'Human only', color: C.human }] : [])]}>
+    <div className="cs-grid cs-grid--trend">
+      <Card icon={Inbox} ai source="snowflake" tagFor={tagFor} title={hasTickets ? 'Tickets by who resolved them' : 'Full Auto tickets by outcome'} sub="Per week" legend={[{ label: 'Resolved by gameLM', color: C.ai }, { label: 'Handed over', color: C.hand }, ...(hasTickets ? [{ label: 'Human only', color: C.human }] : [])]}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={rows} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
             {grid}{xAxis}{yAxis(v => fmtInt(v))}
@@ -64,7 +76,7 @@ export function TrendCharts({ rows }: { rows: WeekRow[] }) {
         </ResponsiveContainer>
       </Card>
 
-      <Card title={allBasis ? 'AI outcome rate' : 'Full Auto resolution rate'} sub={allBasis ? 'Share of all tickets' : 'Share of Full Auto tickets'}
+      <Card icon={Bot} ai source="snowflake" tagFor={tagFor} title={allBasis ? 'AI outcome rate' : 'Full Auto resolution rate'} sub={allBasis ? 'Share of all tickets' : 'Share of Full Auto tickets'}
         legend={[...(allBasis ? [{ label: 'Outcome rate', color: C.ink }] : []), { label: 'Resolved', color: C.ai }, { label: 'Handed over', color: C.hand }, ...(hasData(rows, ['automation_target_pct']) ? [{ label: 'Automation target', color: C.target, dashed: true }] : [])]}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={rows} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
@@ -78,7 +90,7 @@ export function TrendCharts({ rows }: { rows: WeekRow[] }) {
         </ResponsiveContainer>
       </Card>
 
-      <Card title="CSAT, AI against human" sub="Out of 5" legend={[{ label: 'AI', color: C.ai }, { label: 'Human', color: C.human }]} empty={hasData(rows, ['csat_ai', 'csat_human']) ? undefined : NEED_HELPDESK}>
+      <Card icon={Smile} source="helpdesk" tagFor={tagFor} title="CSAT, AI against human" sub="Out of 5" legend={[{ label: 'AI', color: C.ai }, { label: 'Human', color: C.human }]} empty={hasData(rows, ['csat_ai', 'csat_human']) ? undefined : NEED_HELPDESK}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={rows} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
             {grid}{xAxis}{yAxis(v => fmtDec(v, 1), [3.5, 5])}
@@ -88,7 +100,7 @@ export function TrendCharts({ rows }: { rows: WeekRow[] }) {
         </ResponsiveContainer>
       </Card>
 
-      <Card title="Handle time, AI against human" sub="Minutes" legend={[{ label: 'AI', color: C.ai }, { label: 'Human', color: C.human }]} empty={hasData(rows, ['ai_aht_min', 'human_aht_min']) ? undefined : 'Not connected yet. Human handle time arrives with the helpdesk feeds and AI handle time with a new Paddock model.'}>
+      <Card icon={Clock} source="helpdesk" tagFor={tagFor} title="Handle time, AI against human" sub="Minutes" legend={[{ label: 'AI', color: C.ai }, { label: 'Human', color: C.human }]} empty={hasData(rows, ['ai_aht_min', 'human_aht_min']) ? undefined : 'Not connected yet. Human handle time arrives with the helpdesk feeds and AI handle time with a new Paddock model.'}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={rows} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
             {grid}{xAxis}{yAxis(v => fmtDec(v, 0), [0, 'auto'])}
@@ -98,7 +110,7 @@ export function TrendCharts({ rows }: { rows: WeekRow[] }) {
         </ResponsiveContainer>
       </Card>
 
-      <Card title="SLA met" sub="Share of tickets" legend={[{ label: 'SLA met', color: C.human }, ...(hasData(rows, ['sla_target_pct']) ? [{ label: 'Target', color: C.target, dashed: true }] : [])]} empty={hasData(rows, ['sla_met_pct']) ? undefined : NEED_HELPDESK}>
+      <Card icon={ShieldCheck} source="helpdesk" tagFor={tagFor} title="SLA met" sub="Share of tickets" legend={[{ label: 'SLA met', color: C.human }, ...(hasData(rows, ['sla_target_pct']) ? [{ label: 'Target', color: C.target, dashed: true }] : [])]} empty={hasData(rows, ['sla_met_pct']) ? undefined : NEED_HELPDESK}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={rows} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
             {grid}{xAxis}{yAxis(pctF, [0, 100])}
@@ -109,7 +121,7 @@ export function TrendCharts({ rows }: { rows: WeekRow[] }) {
         </ResponsiveContainer>
       </Card>
 
-      <Card title="Human agents and tickets each" sub="Per week" legend={[{ label: 'Human agents', color: C.human }, { label: 'Tickets per agent', color: C.hand }]} empty={hasData(rows, ['human_agents']) ? undefined : 'Not connected yet. Agent counts arrive with the MODO feed and the Snowflake agent tables.'}>
+      <Card icon={Users} source="modo" tagFor={tagFor} title="Human agents and tickets each" sub="Per week" legend={[{ label: 'Human agents', color: C.human }, { label: 'Tickets per agent', color: C.hand }]} empty={hasData(rows, ['human_agents']) ? undefined : 'Not connected yet. Agent counts arrive with the MODO feed and the Snowflake agent tables.'}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={rows} margin={{ top: 6, right: 4, left: 0, bottom: 0 }}>
             {grid}{xAxis}{yAxis(v => fmtInt(v), [0, 'auto'], 'l')}{yAxis(v => fmtInt(v), [0, 'auto'], 'r', true)}
