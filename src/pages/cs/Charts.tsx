@@ -57,12 +57,9 @@ const NEED_HELPDESK = 'Not connected yet. This arrives with the Kustomer and Zen
 
 // ---------------------------------------------------------------- gameLM trends
 export function TrendCharts({ rows, tagFor }: { rows: WeekRow[]; tagFor: TagFor }) {
-  // The all-tickets basis is used only when every week in the window has a total. A partial run (one customer has
-  // totals, another does not) would cut the lines off part-way, so the whole chart stays on the Full Auto basis.
+  // The all-tickets split is used only when every week in the window has a total. A partial run (one customer has
+  // totals, another does not) would cut the bars off part-way, so the chart stays on the Full Auto basis.
   const hasTickets = hasAll(rows, ['tickets'])
-  const allBasis = hasAll(rows, ['automation_pct'])
-  const partialTotals = !allBasis && hasData(rows, ['automation_pct'])
-  const rateKeys = allBasis ? ['automation_pct', 'handover_share_pct'] : ['full_auto_resolution_pct', 'full_auto_handover_pct']
   const pctF = (v: number) => v + '%'
   const lineProps = { dot: { r: 2.5, strokeWidth: 0 }, strokeWidth: 2, isAnimationActive: false, connectNulls: false } as const
   return (
@@ -79,14 +76,14 @@ export function TrendCharts({ rows, tagFor }: { rows: WeekRow[]; tagFor: TagFor 
         </ResponsiveContainer>
       </Card>
 
-      <Card icon={Bot} ai source="snowflake" tagFor={tagFor} title={allBasis ? 'Automation rate' : 'Full Auto resolution rate'} sub={allBasis ? 'Share of all tickets' : partialTotals ? 'Share of Full Auto tickets. All-ticket totals are incomplete.' : 'Share of Full Auto tickets'}
-        legend={[{ label: allBasis ? 'Automation rate' : 'Resolved', color: C.ai }, { label: 'Handed over', color: C.hand }, ...(hasData(rows, ['automation_target_pct']) ? [{ label: 'Automation target', color: C.target, dashed: true }] : [])]}>
+      <Card icon={Bot} ai source="snowflake" tagFor={tagFor} title="Full Auto resolution rate" sub="Share of Full Auto tickets"
+        legend={[{ label: 'Automated', color: C.ai }, { label: 'Escalated', color: C.hand }, ...(hasData(rows, ['automation_target_pct']) ? [{ label: 'Automation target', color: C.target, dashed: true }] : [])]}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={rows} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
             {grid}{xAxis}{yAxis(pctF, [0, 100])}
-            <Tooltip content={Tip({ automation_pct: { label: 'Automation rate', f: v => fmtPct(v) }, handover_share_pct: { label: 'Handed over', f: v => fmtPct(v) }, full_auto_resolution_pct: { label: 'Resolved', f: v => fmtPct(v) }, full_auto_handover_pct: { label: 'Handed over', f: v => fmtPct(v) }, automation_target_pct: { label: 'Automation target', f: v => fmtPct(v) } })} />
-            <Line dataKey={rateKeys[0]} stroke={C.ai} {...lineProps} />
-            <Line dataKey={rateKeys[1]} stroke={C.hand} {...lineProps} />
+            <Tooltip content={Tip({ full_auto_resolution_pct: { label: 'Automated', f: v => fmtPct(v) }, full_auto_handover_pct: { label: 'Escalated', f: v => fmtPct(v) }, automation_target_pct: { label: 'Automation target', f: v => fmtPct(v) } })} />
+            <Line dataKey="full_auto_resolution_pct" stroke={C.ai} {...lineProps} />
+            <Line dataKey="full_auto_handover_pct" stroke={C.hand} {...lineProps} />
             {hasData(rows, ['automation_target_pct']) && <Line dataKey="automation_target_pct" stroke={C.target} strokeDasharray="5 4" dot={false} strokeWidth={1.5} isAnimationActive={false} />}
           </LineChart>
         </ResponsiveContainer>
