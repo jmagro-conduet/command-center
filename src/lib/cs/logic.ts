@@ -240,6 +240,8 @@ export function oldestAsOf(sources: string[], states: SyncState[]): string | nul
 // ---------------------------------------------------------------- chart helpers
 /** True when at least one of the keys has a value in any row, so an all-empty chart can say why. */
 export const hasData = (rows: object[], keys: string[]) => rows.some(r => keys.some(k => num((r as Record<string, unknown>)[k]) !== null))
+/** True when every row has a value for every key, so a chart on that basis would not stop part-way. */
+export const hasAll = (rows: object[], keys: string[]) => rows.length > 0 && rows.every(r => keys.every(k => num((r as Record<string, unknown>)[k]) !== null))
 
 // ---------------------------------------------------------------- topics (Full Auto categories)
 /** Stored for a Full Auto ticket that has no dominant toolchain category. */
@@ -307,20 +309,19 @@ const DEFS = {
 }
 
 export const DEFINITIONS: [string, string][] = [
-  ['Weeks', 'Monday to Sunday, Eastern time, to match Snowflake and Metabase. "Last full week" is the most recent completed week and changes compare it with the week before.'],
+  ['Weeks', 'Monday to Sunday, Eastern time, to match Snowflake. "Last full week" is the most recent completed week and changes compare it with the week before.'],
   ['Full Auto tickets', DEFS.fullAuto],
   ['Resolved by gameLM', 'Full Auto tickets that were fully automated and never escalated. Shown as a share of Full Auto tickets until helpdesk totals are connected, then as a share of all tickets. The portfolio says which basis it used.'],
   ['Handed over', 'Full Auto tickets with any escalation to a human, on the same basis as Resolved by gameLM.'],
   ['Human only', 'All tickets minus Full Auto tickets: tickets that never reached gameLM. Needs helpdesk totals.'],
-  ['Full Auto resolution rate', 'Resolved by gameLM divided by Full Auto tickets. This is the rate Metabase shows today.'],
-  ['AI outcome rate', '(Resolved + Handed over) divided by all tickets: the share of tickets gameLM touched. Needs helpdesk totals.'],
+  ['Full Auto resolution rate', 'Resolved by gameLM divided by Full Auto tickets.'],
+  ['Automation rate', 'Resolved by gameLM divided by all tickets. Needs helpdesk totals for every week and every customer in view. Until then the trend chart shows the Full Auto resolution rate instead.'],
   ['CSAT', DEFS.csat],
   ['AHT', DEFS.ahtHuman],
   ['SLA met', DEFS.sla],
   ['Human agents', 'Agents working tickets in the week, from the MODO app for MODO and from Snowflake agent tables for copilot customers.'],
   ['Portfolio status', 'On track when a customer meets both its automation and SLA targets, Watch when it misses one, At risk when it misses both. A measure with no target or no data is not judged.'],
   ['Topics', 'The topic Full Auto recognised for each ticket (withdrawal, account locked and so on), with how many tickets in it Raphie resolved and how many it handed over. Resolution rate is resolved tickets divided by the topic\'s tickets. A ticket with no topic is shown as "No category recorded". The small chart shows the rate week by week and skips weeks with fewer than five tickets.'],
-  ['Scenarios', 'One row per playbook gameLM runs for a customer, read from the Mustang repository. New playbooks start as In build until CS sets them Live.'],
   ['Modo human team', 'The Manila team, all departments, from the MODO Performance app: contacts, satisfaction, handle time, quality, attendance, agents and productive hours.'],
 ]
 

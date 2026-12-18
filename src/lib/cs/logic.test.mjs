@@ -93,6 +93,12 @@ test('hasData tells an empty chart from one with a single value', () => {
   assert.equal(L.hasData([], ['a']), false)
 })
 
+test('hasAll is true only when no week is missing a value, so a partial run falls back to the Full Auto basis', () => {
+  assert.equal(L.hasAll([{ a: 1 }, { a: 0 }], ['a']), true)
+  assert.equal(L.hasAll([{ a: 1 }, { a: null }], ['a']), false)   // totals for early weeks only
+  assert.equal(L.hasAll([], ['a']), false)
+})
+
 test('every definition is written once and none is empty', () => {
   const names = L.DEFINITIONS.map(d => d[0]); assert.equal(new Set(names).size, names.length)
   for (const [, d] of L.DEFINITIONS) assert.ok(d.length > 20)
