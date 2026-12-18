@@ -1,6 +1,6 @@
 /* Collateral: two sections that share one card style. Purple tiles mark what Raphie authors (the plugin's builders);
    neutral tiles mark where people find it (the Deck Library). The cards are not interactive, so they have no hover state.
-   The one primary action on the page is the Open the Deck Library button. Tokens only. */
+   The one primary action on the page is the Open the Deck Library button, in the page header. Tokens only. */
 .col-section { display: flex; flex-direction: column; gap: 14px; }
 .col-section + .col-section { margin-top: 12px; }
 .col-section-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; }

@@ -10,8 +10,8 @@ import './collateral.css'
 // placed here would ship in the app's code.
 const LIBRARY_URL = 'https://claude.ai/artifact/7P7yHKxgTFVRDEEeKw4nHy'
 
-// The page has two sections that share one card style: what the plugin builds (purple tiles, because Raphie authors those files),
-// and what the Deck Library holds (neutral tiles, because it is where people find them).
+// The page has two sections that share one card style: where the work is filed (the Deck Library, neutral tiles), then what the plugin builds
+// (purple tiles, because Raphie authors those files). The Open the Deck Library button lives in the page header, top right.
 interface Card { icon: LucideIcon; title: string; text: string }
 
 const HOLDS: Card[] = [
@@ -35,7 +35,36 @@ const BUILDERS: Builder[] = [
 export default function Collateral() {
   return (
     <div className="hub-page">
-      <PageHeader crumb="Company" title="Collateral" subtitle="Sales and marketing decks, templates and brand files." />
+      <PageHeader crumb="Company" title="Collateral" subtitle="Sales and marketing decks, templates and brand files."
+        actions={
+          <a className="hub-btn hub-btn--primary col-cta" href={LIBRARY_URL} target="_blank" rel="noopener noreferrer">
+            Open the Deck Library <ExternalLink size={16} strokeWidth={1.5} aria-hidden="true" />
+          </a>
+        } />
+
+      <section className="col-section" aria-labelledby="col-lib-h">
+        <div className="col-section-head">
+          <div>
+            <h2 id="col-lib-h">Deck Library</h2>
+            <p>Everything the plugin builds is filed here. It lives in Claude and updates itself.</p>
+          </div>
+        </div>
+        <div className="col-grid">
+          {HOLDS.map(h => {
+            const Icon = h.icon
+            return (
+              <article key={h.title} className="hub-card col-card">
+                <div className="col-card-top">
+                  <span className="col-ico" aria-hidden="true"><Icon size={22} strokeWidth={1.5} /></span>
+                </div>
+                <h3>{h.title}</h3>
+                <p className="col-text">{h.text}</p>
+              </article>
+            )
+          })}
+        </div>
+        <p className="col-note"><Info size={16} strokeWidth={1.5} aria-hidden="true" /><span>You need to be signed in to Claude with your Conduet account. A deck is private to its creator until they share it, so use the creator&rsquo;s name to ask for access. Send customers the PDF, never the link.</span></p>
+      </section>
 
       <section className="col-section" aria-labelledby="col-build-h">
         <div className="col-section-head">
@@ -61,33 +90,6 @@ export default function Collateral() {
           })}
         </div>
         <p className="col-note"><CircleHelp size={16} strokeWidth={1.5} aria-hidden="true" /><span>Not sure which one? Ask for &ldquo;a Raphie presentation&rdquo; and the template library lists every option to choose from.</span></p>
-      </section>
-
-      <section className="col-section" aria-labelledby="col-lib-h">
-        <div className="col-section-head">
-          <div>
-            <h2 id="col-lib-h">Deck Library</h2>
-            <p>Everything the plugin builds is filed here. It lives in Claude and updates itself.</p>
-          </div>
-          <a className="hub-btn hub-btn--primary col-cta" href={LIBRARY_URL} target="_blank" rel="noopener noreferrer">
-            Open the Deck Library <ExternalLink size={16} strokeWidth={1.5} aria-hidden="true" />
-          </a>
-        </div>
-        <div className="col-grid">
-          {HOLDS.map(h => {
-            const Icon = h.icon
-            return (
-              <article key={h.title} className="hub-card col-card">
-                <div className="col-card-top">
-                  <span className="col-ico" aria-hidden="true"><Icon size={22} strokeWidth={1.5} /></span>
-                </div>
-                <h3>{h.title}</h3>
-                <p className="col-text">{h.text}</p>
-              </article>
-            )
-          })}
-        </div>
-        <p className="col-note"><Info size={16} strokeWidth={1.5} aria-hidden="true" /><span>You need to be signed in to Claude with your Conduet account. A deck is private to its creator until they share it, so use the creator&rsquo;s name to ask for access. Send customers the PDF, never the link.</span></p>
       </section>
     </div>
   )
