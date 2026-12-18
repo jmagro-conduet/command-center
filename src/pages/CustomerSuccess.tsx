@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, Bot, Building2, CalendarCheck, CheckCircle2, ClipboardCheck, Clock, FileSearch, Flag, Inbox, Info, Layers, ArrowRightLeft, ShieldCheck, Smile, Tags as TopicsIcon, Users } from 'lucide-react'
+import { ArrowDown, ArrowUp, Bot, Building2, CalendarCheck, CheckCircle2, ClipboardCheck, Clock, FileSearch, Flag, Inbox, Info, ArrowRightLeft, ShieldCheck, Smile, Tags as TopicsIcon, Users } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { pageAccessFor } from '../lib/pageAccess'
@@ -8,11 +8,11 @@ import {
   DEFINITIONS, SOURCES, fmtDay, fmtStamp, freshness, headlineParts, kpiCards, latestCategoryWeek, modoCards, oldestAsOf, originLine,
 } from '../lib/cs/logic'
 import Ico from './cs/Ico'
-import type { Kpi, Scenario } from '../lib/cs/logic'
-import { setScenario, useCs, useRefresh } from '../lib/cs/useCs'
+import type { Kpi } from '../lib/cs/logic'
+import { useCs, useRefresh } from '../lib/cs/useCs'
 import type { Read } from '../lib/cs/useCs'
 import { ModoCharts, TrendCharts } from './cs/Charts'
-import { PocTable, PortfolioTable, ScenariosTable } from './cs/Tables'
+import { PocTable, PortfolioTable } from './cs/Tables'
 import Targets from './cs/Targets'
 import TopicsTable from './cs/Topics'
 import './home.css'
@@ -45,13 +45,19 @@ function KpiCard({ k }: { k: Kpi }) {
   )
 }
 
-/** The source tag and the "data as of" stamp on each section. */
+/** A short status pill on each section. The source and the "data as of" stamp are in the hover text. */
 function Tags({ source, states }: { source: keyof typeof SOURCES; states: Read<{ source: string; last_success_at: string | null }[]> }) {
   const f = freshness(source, states.data)
-  if (states.state !== 'ready' || f.state === 'none') return <span className="cs-tag none">Not connected yet · {SOURCES[source]}</span>
-  return f.state === 'stale'
-    ? <span className="cs-tag stale" title="This source has not refreshed in over 30 hours">Data from {fmtStamp(f.asOf)} · {SOURCES[source]}</span>
-    : <span className="cs-tag live">Live · {SOURCES[source]} · as of {fmtStamp(f.asOf)}</span>
+  if (states.state !== 'ready' || f.state === 'none') {
+    const tip = `${SOURCES[source]}: not connected yet`
+    return <span className="cs-tag none" title={tip} aria-label={tip} tabIndex={0}>Not connected</span>
+  }
+  if (f.state === 'stale') {
+    const tip = `${SOURCES[source]}: data from ${fmtStamp(f.asOf)}. This source has not refreshed in over 30 hours.`
+    return <span className="cs-tag stale" title={tip} aria-label={tip} tabIndex={0}>Stale</span>
+  }
+  const tip = `${SOURCES[source]}: as of ${fmtStamp(f.asOf)}`
+  return <span className="cs-tag live" title={tip} aria-label={tip} tabIndex={0}>Live</span>
 }
 
 function Panel({ title, sub, tag, icon, ai, children }: { title: string; sub?: string; tag?: React.ReactNode; icon: LucideIcon; ai?: boolean; children: React.ReactNode }) {
@@ -77,7 +83,6 @@ export default function CustomerSuccess() {
   const [cust, setCust] = useState<number | null>(null)
   const [tick, refresh] = useRefresh()
   const cs = useCs(cust, tick)
-  const [editMsg, setEditMsg] = useState('')
 
   const names = useMemo(() => new Map(cs.customers.data.map(c => [c.customer_id, c.name])), [cs.customers.data])
   const weeks = cs.weekly.data
@@ -87,15 +92,10 @@ export default function CustomerSuccess() {
   const trend = weeks.slice(-12)
   const modoLast = cs.modo.data.length ? cs.modo.data[cs.modo.data.length - 1] : null
   const modoPrev = cs.modo.data.length > 1 ? cs.modo.data[cs.modo.data.length - 2] : null
-  const asOf = oldestAsOf(['snowflake', 'helpdesk', 'modo', 'playbooks', 'pipedrive'], cs.sync.data)
+  const asOf = oldestAsOf(['snowflake', 'helpdesk', 'modo', 'pipedrive'], cs.sync.data)
 
   const notReady = [cs.weekly, cs.portfolio].some(r => r.state === 'not_ready')
   const denied = [cs.weekly, cs.portfolio].every(r => r.state === 'denied')
-
-  async function changeStatus(s: Scenario, status: Scenario['status']) {
-    setEditMsg('')
-    try { await setScenario(s.customer_id, s.playbook_slug, { status }); refresh() } catch { setEditMsg("Couldn't change that status. Check you can edit this page and try again.") }
-  }
 
   if (!access.allowed) return null
   if (notReady) {
@@ -113,9 +113,6 @@ export default function CustomerSuccess() {
   const weeklyMsg = loadingOr(cs.weekly, cust === null ? 'No weeks of data yet.' : 'No weeks of data for this customer.')
   const modoMsg = loadingOr(cs.modo, 'Waiting for the MODO feed. The six figures and three charts appear here once the first week arrives.')
   const topicWeek = latestCategoryWeek(cs.categories.data)
-  const myScenarios = cs.scenarios.data.filter(s => cust === null || s.customer_id === cust)
-  const coverage = cs.scenarios.state !== 'ready' ? 'Every playbook Raphie runs.'
-    : `${myScenarios.length} ${myScenarios.length === 1 ? 'playbook' : 'playbooks'}, ${myScenarios.filter(s => s.status === 'Live').length} live. Open to see each one and set its status.`
   const cards = kpiCards(last, prev)
   const lede = headlineParts(scope, last, prev)
 
@@ -158,16 +155,6 @@ export default function CustomerSuccess() {
         <TopicsTable read={cs.categories} customer={cust === null ? null : names.get(cust) || ''} />
         {topicWeek && <p className="cs-foot">Resolved and handed over are Full Auto tickets. Tickets with no topic recorded are listed last. The small chart skips weeks with fewer than five tickets.</p>}
       </Panel>
-
-      <details className="hub-card cs-panel cs-coverage">
-        <summary>
-          <Ico icon={Layers} ai />
-          <span className="cs-panel-title"><h2>Build coverage: the playbooks behind it</h2><span className="cs-sub">{coverage}</span></span>
-          <Tags source="playbooks" states={cs.sync} />
-        </summary>
-        <ScenariosTable read={cs.scenarios} names={names} picked={cust} canEdit={access.canEdit} onStatus={changeStatus} />
-        {editMsg && <p className="cs-msg" role="alert">{editMsg}</p>}
-      </details>
 
       <Panel icon={Flag} title="POC tracker" sub="Deals in a proof-of-concept stage." tag={<Tags source="pipedrive" states={cs.sync} />}>
         <PocTable read={cs.pocs} />

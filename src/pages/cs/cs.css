@@ -121,9 +121,6 @@ details.cs-panel > summary::after { content: '\203A'; margin-left: auto; font-si
 details.cs-panel[open] > summary::after { transform: rotate(90deg); }
 details.cs-panel > summary:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 8px; }
 details.cs-panel[open] > summary { margin-bottom: 4px; }
-.cs-coverage > summary .cs-tag { margin-left: auto; }
-.cs-coverage > summary::after { margin-left: 0; }
-.cs-coverage > summary .cs-panel-title { flex: 1; min-width: 200px; }
 .cs-defs dl { margin: 0; display: grid; gap: 10px; max-width: 760px; }
 .cs-defs dt { font-size: 13px; font-weight: 500; }
 .cs-defs dd { margin: 2px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-secondary); }

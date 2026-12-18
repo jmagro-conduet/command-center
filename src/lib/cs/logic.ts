@@ -213,7 +213,7 @@ export const headline = (scope: string, last: WeekRow | null, prev: WeekRow | nu
 /** One sentence on which sources are feeding the page and which are still to come. */
 export function originLine(states: SyncState[]): string {
   const has = (s: string) => states.some(x => x.source === s && !!x.last_success_at)
-  const live = [has('snowflake') && 'Full Auto outcomes', has('modo') && 'the Modo human team', has('helpdesk') && 'helpdesk totals, CSAT, handle time and SLA', has('playbooks') && 'scenarios', has('pipedrive') && 'POCs'].filter((x): x is string => !!x)
+  const live = [has('snowflake') && 'Full Auto outcomes', has('modo') && 'the Modo human team', has('helpdesk') && 'helpdesk totals, CSAT, handle time and SLA', has('pipedrive') && 'POCs'].filter((x): x is string => !!x)
   const waiting = [!has('helpdesk') && 'CSAT, handle time, SLA and all-ticket totals', !has('modo') && 'the Modo human team', !has('pipedrive') && 'POCs'].filter((x): x is string => !!x)
   const join = (a: string[]) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0])
   if (!live.length) return 'No source has connected yet.'

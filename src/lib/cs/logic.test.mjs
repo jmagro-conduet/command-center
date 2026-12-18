@@ -110,7 +110,7 @@ test('the origin line names what is connected and what is still to come', () => 
   const at = '2026-12-17T20:00:00Z'
   assert.equal(L.originLine([]), 'No source has connected yet.')
   assert.equal(L.originLine([{ source: 'snowflake', cursor: null, last_success_at: at }, { source: 'playbooks', cursor: null, last_success_at: at }]),
-    'Connected: Full Auto outcomes and scenarios. Not connected yet: CSAT, handle time, SLA and all-ticket totals, the Modo human team and POCs.')
+    'Connected: Full Auto outcomes. Not connected yet: CSAT, handle time, SLA and all-ticket totals, the Modo human team and POCs.')
   assert.match(L.originLine(['snowflake', 'helpdesk', 'modo', 'playbooks', 'pipedrive'].map(source => ({ source, cursor: null, last_success_at: at }))), /^Connected: .*\.$/)
   assert.doesNotMatch(L.originLine([{ source: 'snowflake', cursor: null, last_success_at: null }]), /Full Auto outcomes/)
 })
