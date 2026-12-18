@@ -1,0 +1,99 @@
+// Run: node --test src/lib/cs/logic.test.mjs   (Node 22.6+ strips the types itself)
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as L from './logic.ts'
+
+const row = (o = {}) => ({
+  week_start: '2026-12-07', tickets: null, full_auto_tickets: 2918, ai_resolved: 888, handed_over: 2030, human_only: null,
+  full_auto_resolution_pct: 30.4, full_auto_handover_pct: 69.6, automation_pct: null, handover_share_pct: null, outcome_pct: null,
+  csat_ai: null, csat_human: null, csat_blend: null, ai_aht_min: null, human_aht_min: null, sla_met_pct: null, human_agents: null,
+  tickets_per_agent: null, automation_target_pct: null, sla_target_pct: null, ...o,
+})
+
+test('a missing value is a dash, never 0', () => {
+  assert.equal(L.fmtInt(null), L.DASH); assert.equal(L.fmtPct(null), L.DASH); assert.equal(L.fmtDec(null, 2), L.DASH)
+  assert.equal(L.fmtInt(0), '0'); assert.equal(L.fmtPct(0), '0.0%')
+  assert.equal(L.fmtInt(2918), '2,918'); assert.equal(L.fmtPct(30.4), '30.4%'); assert.equal(L.fmtDec(4.2, 2), '4.20')
+  assert.equal(L.num(''), null); assert.equal(L.num(null), null); assert.equal(L.num('3.5'), 3.5); assert.equal(L.num(NaN), null)
+})
+
+test('a week start prints as written, never shifted by a time zone', () => {
+  assert.equal(L.fmtDay('2026-12-07'), '7 Dec'); assert.equal(L.fmtDay('2026-01-01'), '1 Jan'); assert.equal(L.fmtDay('2026-12-07', true), '7 Dec 2026')
+  assert.equal(L.fmtDay(null), L.DASH); assert.equal(L.fmtDay('nonsense'), L.DASH)
+})
+
+test('week-on-week change: missing when either side is, good or bad by metric', () => {
+  assert.equal(L.change(30.4, 28.4, 1), 2); assert.equal(L.change(null, 28.4, 1), null); assert.equal(L.change(30, null, 1), null)
+  assert.equal(L.changePct(110, 100), 10); assert.equal(L.changePct(5, 0), null); assert.equal(L.changePct(null, 5), null)
+  assert.equal(L.dirOf(2, 1), 'good'); assert.equal(L.dirOf(-2, 1), 'bad')
+  assert.equal(L.dirOf(-1.5, -1), 'good')                 // handle time down is good
+  assert.equal(L.dirOf(3, 0), 'flat'); assert.equal(L.dirOf(0, 1), 'flat'); assert.equal(L.dirOf(null, 1), 'none')
+})
+
+test('KPI cards before helpdesk data: Full Auto basis, unconnected cards are dashes with what they need', () => {
+  const cards = L.kpiCards(row(), row({ week_start: '2026-11-30', full_auto_tickets: 3554, ai_resolved: 1011, full_auto_resolution_pct: 28.4, full_auto_handover_pct: 71.6 }))
+  const by = Object.fromEntries(cards.map(c => [c.key, c]))
+  assert.equal(by.fa.value, '2,918')
+  assert.equal(by.resolved.value, '30.4%'); assert.equal(by.resolved.basis, 'of Full Auto tickets')
+  assert.equal(by.resolved.chg.text, '+2.0 pts vs previous week'); assert.equal(by.resolved.chg.dir, 'good')
+  assert.equal(by.handed.value, '69.6%'); assert.equal(by.handed.chg.dir, 'good')   // handed over fell 2.0 pts: lower is better
+  assert.equal(by.tickets.value, L.DASH); assert.equal(by.tickets.needs, 'Needs Kustomer and Zendesk')
+  assert.equal(by.csat.value, L.DASH); assert.equal(by.aht.value, L.DASH); assert.equal(by.sla.value, L.DASH); assert.equal(by.agents.value, L.DASH)
+  assert.equal(by.csat.chg, undefined)                    // nothing to compare, so no change line
+  assert.equal(by.fa.chg.text, '\u221217.9% vs previous week'); assert.equal(by.fa.chg.dir, 'flat')   // volumes are neither good nor bad
+})
+
+test('KPI cards switch to the all-tickets basis once helpdesk totals exist', () => {
+  const cards = L.kpiCards(row({ tickets: 9000, automation_pct: 9.9, handover_share_pct: 22.6, automation_target_pct: 25, csat_blend: 4.31, csat_ai: 4.5, csat_human: 4.2, human_aht_min: 11.25, ai_aht_min: 2.4, sla_met_pct: 94.2, sla_target_pct: 95, human_agents: 40, tickets_per_agent: 175 }), null)
+  const by = Object.fromEntries(cards.map(c => [c.key, c]))
+  assert.equal(by.tickets.value, '9,000'); assert.equal(by.resolved.value, '9.9%'); assert.equal(by.resolved.basis, 'of all tickets')
+  assert.equal(by.resolved.meta, 'Target 25.0%'); assert.equal(by.handed.value, '22.6%')
+  assert.equal(by.csat.value, '4.31'); assert.equal(by.csat.meta, 'AI 4.50 · Human 4.20')
+  assert.equal(by.aht.value, '11.3 min'); assert.equal(by.aht.meta, 'AI 2.4 min')
+  assert.equal(by.sla.value, '94.2%'); assert.equal(by.sla.meta, 'Target 95.0%')
+  assert.equal(by.agents.value, '40'); assert.equal(by.agents.meta, '175 tickets each')
+  assert.equal(by.resolved.chg, undefined)                // no previous week
+  assert.deepEqual(L.kpiCards(null, null), [])
+})
+
+test('Modo cards and the not-split-by-channel remainder', () => {
+  const m = (o = {}) => ({ week_start: '2026-12-07', contacts: 1000, chat_contacts: 600, email_contacts: 200, redemption_contacts: 100, csat: 4.3, csat_target: 4.2, aht_min: 8.5, aht_target_min: 9, quality_pct: 91.234, quality_target_pct: 90, attendance_pct: 95, productive_hours: 5400, agents: 60, ...o })
+  const cards = L.modoCards(m(), m({ week_start: '2026-11-30', contacts: 900, csat: 4.4, aht_min: 8.0, agents: 58 }))
+  const by = Object.fromEntries(cards.map(c => [c.key, c]))
+  assert.equal(by.contacts.value, '1,000'); assert.equal(by.contacts.chg.text, '+11.1% vs previous week')
+  assert.equal(by.csat.chg.text, '\u22120.10 pts vs previous week'); assert.equal(by.csat.chg.dir, 'bad'); assert.equal(by.csat.meta, 'Target 4.20')
+  assert.equal(by.aht.chg.dir, 'bad')                     // handle time went up
+  assert.equal(by.quality.value, '91.23%'); assert.equal(by.agents.chg.text, '+2 vs previous week'); assert.equal(by.agents.meta, '5,400 productive hours')
+  const rows = L.modoChartRows([m(), m({ contacts: null }), m({ contacts: 500 })])
+  assert.equal(rows[0].other, 100); assert.equal(rows[1].other, null); assert.equal(rows[2].other, 0)   // never negative
+})
+
+test('headline sentence names the basis and the movement', () => {
+  const last = row(), prev = row({ week_start: '2026-11-30', full_auto_resolution_pct: 28.4 })
+  assert.equal(L.headline('MODO', last, prev), 'In the week of 7 Dec, gameLM resolved 30.4% of 2,918 Full Auto tickets for MODO, up 2.0 points.')
+  assert.equal(L.headline('all customers', row({ full_auto_resolution_pct: 28.4 }), prev), 'In the week of 7 Dec, gameLM resolved 28.4% of 2,918 Full Auto tickets for all customers, level with the week before.')
+  assert.match(L.headline('MODO', row({ tickets: 9000, automation_pct: 9.9 }), null), /resolved 9\.9% of 9,000 tickets for MODO\.$/)
+  assert.match(L.headline('MODO', row({ full_auto_resolution_pct: null }), null), /gameLM worked 2,918 tickets for MODO\.$/)
+  assert.equal(L.headline('MODO', null, null), '')
+})
+
+test('a section is live within 30 hours of its source succeeding, stale after, none if it never ran', () => {
+  const now = Date.parse('2026-12-18T12:00:00Z')
+  const st = [{ source: 'snowflake', last_success_at: '2026-12-17T23:00:00Z' }, { source: 'modo', last_success_at: '2026-12-16T12:00:00Z' }, { source: 'helpdesk', last_success_at: null }]
+  assert.deepEqual(L.freshness('snowflake', st, now), { state: 'live', asOf: '2026-12-17T23:00:00Z' })
+  assert.equal(L.freshness('modo', st, now).state, 'stale')
+  assert.equal(L.freshness('helpdesk', st, now).state, 'none'); assert.equal(L.freshness('pipedrive', st, now).state, 'none')
+  assert.equal(L.freshness('snowflake', st, Date.parse('2026-12-19T05:00:00Z')).state, 'live')    // 30h exactly is still live
+  assert.equal(L.freshness('snowflake', st, Date.parse('2026-12-19T05:00:01Z')).state, 'stale')
+  assert.equal(L.oldestAsOf(['snowflake', 'modo', 'helpdesk'], st), '2026-12-16T12:00:00Z'); assert.equal(L.oldestAsOf(['helpdesk'], st), null)
+})
+
+test('hasData tells an empty chart from one with a single value', () => {
+  assert.equal(L.hasData([{ a: null, b: null }], ['a', 'b']), false); assert.equal(L.hasData([{ a: null }, { a: 0 }], ['a']), true)
+  assert.equal(L.hasData([], ['a']), false)
+})
+
+test('every definition is written once and none is empty', () => {
+  const names = L.DEFINITIONS.map(d => d[0]); assert.equal(new Set(names).size, names.length)
+  for (const [, d] of L.DEFINITIONS) assert.ok(d.length > 20)
+})

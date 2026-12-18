@@ -33,14 +33,16 @@ test('Operators is optional: off for everyone but SuperAdmin until a profile or 
   assert.deepEqual(A.navPages(A.computeAccess({ baseRole: 'agent', accessProfile: 'elt', profiles: p, overrides: {} })).map(x => x.key), ['strategy', 'roadmap', 'operators'])
 })
 
-test('planned pages: off for everyone but SuperAdmin until a profile grants them, and flagged as soon', () => {
-  const soon = A.PAGES.filter(p => p.soon).map(p => p.key)
-  assert.deepEqual(soon, ['customer-success'])
-  for (const r of ['agent', 'qa', 'admin']) for (const k of soon) assert.equal(nav(r).includes(k), false)
-  for (const k of soon) assert.equal(nav('superadmin').includes(k), true)
-  const p = profiles(); p.elt = { strategy: 'view', roadmap: 'view', operators: 'view', 'customer-success': 'view' }
+test('Customer Success is off by default: SuperAdmin only until a profile or override grants it; has an edit level', () => {
+  assert.equal(A.PAGES.some(p => p.soon), false)
+  const cs = A.PAGES.find(p => p.key === 'customer-success')
+  assert.equal(cs.hasEdit, true)
+  for (const r of ['agent', 'qa', 'admin']) assert.equal(nav(r).includes('customer-success'), false)
+  assert.equal(nav('superadmin').includes('customer-success'), true)
+  const p = profiles(); p.elt = { strategy: 'view', roadmap: 'view', operators: 'view', 'customer-success': 'edit' }
   const m = A.computeAccess({ baseRole: 'agent', accessProfile: 'elt', profiles: p, overrides: {} })
   assert.deepEqual(A.navPages(m).map(x => x.key), ['strategy', 'roadmap', 'operators', 'customer-success'])
+  assert.equal(A.canEditPage(m, 'customer-success'), true)
 })
 
 test('Sales Funnel is off by default: SuperAdmin only until a profile or override grants it; view only', () => {

@@ -1,0 +1,97 @@
+/* Customer Success. Hub tokens only (raphie-tokens.css). Green is the operator side, purple is what gameLM (the AI) did. */
+.cs-page { gap: 16px; }
+.cs-asof { font-size: 12px; color: var(--text-tertiary); }
+.cs-filter { display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-tertiary); }
+.cs-filter select, .cs-select { font-family: var(--font-body); font-size: 13px; letter-spacing: 0; text-transform: none; color: #000; background: #fff; border: 1.5px solid var(--border-medium); border-radius: 10px; padding: 7px 10px; min-width: 180px; transition: all 0.15s; }
+.cs-select { min-width: 0; padding: 5px 8px; }
+.cs-filter select:focus-visible, .cs-select:focus-visible, .cs-form input:focus-visible, .cs-form select:focus-visible { outline: none; box-shadow: var(--focus-ring); border-color: var(--primary); }
+
+.cs-panel { gap: 14px; }
+.cs-panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.cs-panel h2 { font-family: var(--font-display); font-size: 15px; font-weight: 600; margin: 0; }
+.cs-sub { font-size: 13px; color: var(--text-secondary); margin: 2px 0 0; }
+.cs-foot { font-size: 12px; color: var(--text-tertiary); margin: 0; }
+.cs-notice, .cs-msg { font-size: 13px; color: var(--text-secondary); margin: 0; }
+.cs-notice { background: var(--primary-bg-soft); border-radius: 12px; padding: 12px 14px; }
+td.cs-msg { text-align: center; padding: 24px 12px; color: var(--text-tertiary); }
+
+/* source tag and data-as-of */
+.cs-tag { font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 100px; white-space: nowrap; }
+.cs-tag.live { background: var(--primary-bg); color: var(--success-text); }
+.cs-tag.stale { background: var(--border-subtle); color: var(--text-secondary); border: 1px solid var(--border-medium); }
+.cs-tag.none { background: transparent; color: var(--text-tertiary); border: 1px dashed var(--border-strong); }
+
+/* KPI cards */
+.cs-grid { display: grid; gap: 12px; }
+.cs-grid--kpi { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.cs-grid--charts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+.cs-kpi { border: 1px solid var(--border-default); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; background: #fff; }
+.cs-kpi-top { display: flex; align-items: center; gap: 8px; }
+.cs-ico { width: 26px; height: 26px; border-radius: 8px; background: var(--border-subtle); color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.cs-ico.ai { background: var(--ai-bg); color: var(--ai-text); }
+.cs-kpi-label { font-size: 12px; font-weight: 500; color: var(--text-secondary); cursor: help; }
+.cs-kpi-label:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
+.cs-kpi-val { font-family: var(--font-display); font-size: 26px; font-weight: 700; line-height: 1.15; color: #000; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.cs-kpi-val small { font-family: var(--font-body); font-size: 12px; font-weight: 400; color: var(--text-tertiary); }
+.cs-kpi-chg { font-size: 12px; display: flex; align-items: center; gap: 3px; color: var(--text-tertiary); }
+.cs-kpi-chg.good { color: var(--success-text); }
+.cs-kpi-chg.bad { color: var(--danger-dark); }
+.cs-kpi-need { font-size: 12px; color: var(--text-tertiary); font-style: italic; }
+.cs-kpi-meta { font-size: 12px; color: var(--text-tertiary); }
+
+/* charts */
+.cs-chart { margin: 0; border: 1px solid var(--border-default); border-radius: 14px; padding: 12px 14px 8px; min-width: 0; background: #fff; display: flex; flex-direction: column; gap: 6px; }
+.cs-chart figcaption { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.cs-chart figcaption b { font-size: 13px; font-weight: 600; }
+.cs-chart figcaption span { font-size: 12px; color: var(--text-tertiary); }
+.cs-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--text-secondary); }
+.cs-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.cs-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.cs-legend i.dash { width: 14px; height: 0; border-top: 2px dashed; border-radius: 0; background: none; }
+.cs-plot { height: 220px; min-width: 0; }
+.cs-chart-empty { height: 100%; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 13px; color: var(--text-tertiary); margin: 0; padding: 0 16px; border: 1px dashed var(--border-medium); border-radius: 10px; }
+.cs-tip { background: #fff; border: 1px solid var(--border-medium); border-radius: 10px; box-shadow: var(--shadow-heavy); padding: 8px 10px; font-size: 12px; display: grid; gap: 3px; min-width: 150px; }
+.cs-tip b { font-weight: 600; margin-bottom: 2px; }
+.cs-tip div { display: flex; align-items: center; gap: 6px; }
+.cs-tip i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.cs-tip span { margin-left: auto; padding-left: 12px; font-weight: 500; }
+
+/* tables */
+.cs-tablewrap { overflow-x: auto; }
+.cs-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cs-table th { text-align: left; font-size: 11px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-tertiary); padding: 8px 10px; border-bottom: 1px solid var(--border-default); white-space: nowrap; }
+.cs-table td { padding: 9px 10px; border-bottom: 1px solid var(--border-subtle); vertical-align: middle; }
+.cs-table .n { text-align: right; font-variant-numeric: tabular-nums; }
+.cs-table td small { color: var(--text-tertiary); font-size: 11px; }
+.cs-table .miss { color: var(--danger-dark); background: var(--danger-bg); font-weight: 500; }
+.cs-click { cursor: pointer; transition: all 0.15s; }
+.cs-click:hover { background: var(--primary-bg-soft); }
+.cs-click.on { background: var(--primary-light); }
+.cs-click:focus-visible { outline: none; box-shadow: inset var(--focus-ring); }
+.cs-pill { font-size: 12px; font-weight: 500; padding: 2px 10px; border-radius: 100px; white-space: nowrap; }
+.cs-pill--ok { background: var(--primary-bg); color: var(--success-text); }
+.cs-pill--neu { background: var(--border-subtle); color: var(--text-secondary); }
+.cs-pill--bad { background: var(--danger-bg); color: var(--danger-dark); }
+.cs-prog { display: inline-flex; align-items: center; gap: 8px; }
+.cs-prog .track { display: block; width: 70px; height: 6px; border-radius: 100px; background: var(--border-subtle); overflow: hidden; }
+.cs-prog i { display: block; height: 100%; background: var(--primary); border-radius: 100px; }
+.cs-prog b { font-weight: 500; font-size: 12px; }
+
+/* targets form */
+.cs-targets { display: grid; gap: 14px; }
+.cs-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 12px; align-items: end; }
+.cs-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 500; color: var(--text-secondary); }
+.cs-form input, .cs-form select { font-family: var(--font-body); font-size: 13px; padding: 8px 10px; border: 1.5px solid var(--border-medium); border-radius: 10px; background: #fff; color: #000; transition: all 0.15s; }
+.cs-form input::placeholder { font-style: italic; color: var(--text-placeholder); }
+.cs-form-actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--text-secondary); }
+
+/* collapsible panels */
+details.cs-panel > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; flex-wrap: wrap; }
+details.cs-panel > summary::-webkit-details-marker { display: none; }
+details.cs-panel > summary::after { content: '\203A'; margin-left: auto; font-size: 18px; color: var(--text-tertiary); transition: transform 0.15s; }
+details.cs-panel[open] > summary::after { transform: rotate(90deg); }
+details.cs-panel > summary:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 8px; }
+details.cs-panel[open] > summary { margin-bottom: 4px; }
+.cs-defs dl { margin: 0; display: grid; gap: 10px; max-width: 760px; }
+.cs-defs dt { font-size: 13px; font-weight: 500; }
+.cs-defs dd { margin: 2px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-secondary); }

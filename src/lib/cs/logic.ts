@@ -1,0 +1,252 @@
+// Customer Success page -- pure logic. No React, no network, so it runs under `node --test`.
+//
+// Rule from the spec: every rate is worked out in the SQL views (supabase/migrations/20261218_customer_success.sql).
+// Nothing here calculates a rate. This file picks rows, formats numbers, works out week-on-week changes and
+// decides which state each section is in. A missing value is null and always shows as a dash, never as 0.
+
+export interface WeekRow {
+  week_start: string
+  customer?: string
+  customer_id?: number
+  tickets: number | null
+  full_auto_tickets: number
+  ai_resolved: number
+  handed_over: number
+  human_only: number | null
+  full_auto_resolution_pct: number | null
+  full_auto_handover_pct: number | null
+  automation_pct: number | null
+  handover_share_pct: number | null
+  outcome_pct: number | null
+  csat_ai: number | null
+  csat_human: number | null
+  csat_blend: number | null
+  ai_aht_min: number | null
+  human_aht_min: number | null
+  sla_met_pct: number | null
+  human_agents: number | null
+  tickets_per_agent: number | null
+  automation_target_pct: number | null
+  sla_target_pct: number | null
+  csat_target?: number | null
+}
+
+export interface PortfolioRow extends WeekRow {
+  automation_value: number | null
+  automation_basis: string
+  scenarios_live: number
+  status: 'On track' | 'Watch' | 'At risk' | null
+}
+
+export interface ModoRow {
+  week_start: string
+  contacts: number | null; chat_contacts: number | null; email_contacts: number | null; redemption_contacts: number | null
+  csat: number | null; csat_target: number | null
+  aht_min: number | null; aht_target_min: number | null
+  quality_pct: number | null; quality_target_pct: number | null
+  attendance_pct: number | null; productive_hours: number | null; agents: number | null
+}
+
+export interface Scenario {
+  customer_id: number; customer?: string; playbook_slug: string; title: string | null; scope: string | null
+  status: 'Planned' | 'In build' | 'Live' | 'Retired'; go_live_date: string | null; automation_rate_pct: number | null
+}
+
+export interface Poc {
+  pipedrive_deal_id: number; customer: string; owner: string | null; stage: string | null; progress_pct: number | null
+  health: string | null; success_metric: string | null; target: string | null; current: string | null
+  next_step: string | null; next_step_date: string | null; target_end: string | null
+}
+
+export interface SyncState { source: string; last_success_at: string | null }
+
+// ---------------------------------------------------------------- numbers and dates
+export const num = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === '') return null
+  const x = typeof v === 'number' ? v : Number(v)
+  return Number.isFinite(x) ? x : null
+}
+export const DASH = '\u2014'
+const group = (n: number) => n.toLocaleString('en-US')
+export const fmtInt = (v: number | null) => (v === null ? DASH : group(Math.round(v)))
+export const fmtDec = (v: number | null, dp: number) => (v === null ? DASH : v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp }))
+export const fmtPct = (v: number | null, dp = 1) => (v === null ? DASH : fmtDec(v, dp) + '%')
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/** 'YYYY-MM-DD' as written, never shifted by a time zone. Returns 'D Mon' or 'D Mon YYYY'. */
+export function fmtDay(iso: string | null | undefined, withYear = false): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''))
+  if (!m) return DASH
+  return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}${withYear ? ' ' + m[1] : ''}`
+}
+/** A timestamp as a day in the viewer's own time zone. */
+export function fmtStamp(iso: string | null | undefined): string {
+  if (!iso) return DASH
+  const d = new Date(iso)
+  if (isNaN(d.getTime())) return DASH
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`
+}
+
+// ---------------------------------------------------------------- week-on-week change
+/** latest minus previous, rounded; null when either is missing. */
+export function change(cur: number | null, prev: number | null, dp: number): number | null {
+  if (cur === null || prev === null) return null
+  return Number((cur - prev).toFixed(dp))
+}
+/** percentage change, for counts. */
+export function changePct(cur: number | null, prev: number | null): number | null {
+  if (cur === null || prev === null || prev === 0) return null
+  return Number(((cur / prev - 1) * 100).toFixed(1))
+}
+export type Dir = 'good' | 'bad' | 'flat' | 'none'
+/** good = +1 when higher is better, -1 when lower is better, 0 when neither (volumes). */
+export function dirOf(d: number | null, good: 1 | -1 | 0): Dir {
+  if (d === null) return 'none'
+  if (d === 0 || good === 0) return 'flat'
+  return Math.sign(d) * good > 0 ? 'good' : 'bad'
+}
+
+// ---------------------------------------------------------------- KPI cards
+export interface Kpi {
+  key: string
+  label: string
+  tip: string
+  value: string
+  /** what is behind the number, e.g. "Full Auto tickets" */
+  basis?: string
+  chg?: { text: string; dir: Dir; up: boolean | null }
+  meta?: string
+  /** shown when there is no value: what the number is waiting for */
+  needs?: string
+}
+
+const chg = (d: number | null, unit: string, good: 1 | -1 | 0, dp = 1): Kpi['chg'] =>
+  d === null ? undefined : { text: `${d > 0 ? '+' : d < 0 ? '\u2212' : ''}${fmtDec(Math.abs(d), dp)}${unit === '%' ? '%' : unit ? ' ' + unit : ''} vs previous week`, dir: dirOf(d, good), up: d === 0 ? null : d > 0 }
+
+export function kpiCards(last: WeekRow | null, prev: WeekRow | null): Kpi[] {
+  if (!last) return []
+  const resolved = last.automation_pct ?? last.full_auto_resolution_pct
+  const resolvedPrev = prev ? (last.automation_pct !== null ? prev.automation_pct : prev.full_auto_resolution_pct) : null
+  const handed = last.handover_share_pct ?? last.full_auto_handover_pct
+  const handedPrev = prev ? (last.handover_share_pct !== null ? prev.handover_share_pct : prev.full_auto_handover_pct) : null
+  const basis = last.automation_pct !== null ? 'of all tickets' : 'of Full Auto tickets'
+  return [
+    { key: 'tickets', label: 'All tickets', tip: DEFS.tickets, value: fmtInt(last.tickets), needs: 'Needs Kustomer and Zendesk',
+      chg: chg(changePct(last.tickets, prev?.tickets ?? null), '%', 0) },
+    { key: 'fa', label: 'Full Auto tickets', tip: DEFS.fullAuto, value: fmtInt(last.full_auto_tickets),
+      chg: chg(changePct(last.full_auto_tickets, prev?.full_auto_tickets ?? null), '%', 0) },
+    { key: 'resolved', label: 'Resolved by gameLM', tip: DEFS.resolved, value: fmtPct(resolved), basis,
+      chg: chg(change(resolved, resolvedPrev, 1), 'pts', 1), meta: last.automation_target_pct !== null ? `Target ${fmtPct(last.automation_target_pct)}` : undefined },
+    { key: 'handed', label: 'Handed over', tip: DEFS.handed, value: fmtPct(handed), basis,
+      chg: chg(change(handed, handedPrev, 1), 'pts', -1) },
+    { key: 'csat', label: 'CSAT (out of 5)', tip: DEFS.csat, value: fmtDec(last.csat_blend, 2), needs: 'Needs Kustomer and Zendesk',
+      chg: chg(change(last.csat_blend, prev?.csat_blend ?? null, 2), 'pts', 1, 2),
+      meta: last.csat_ai !== null || last.csat_human !== null ? `AI ${fmtDec(last.csat_ai, 2)} · Human ${fmtDec(last.csat_human, 2)}` : undefined },
+    { key: 'aht', label: 'Human handle time', tip: DEFS.ahtHuman, value: last.human_aht_min === null ? DASH : fmtDec(last.human_aht_min, 1) + ' min', needs: 'Needs Kustomer and Zendesk',
+      chg: chg(change(last.human_aht_min, prev?.human_aht_min ?? null, 1), 'min', -1),
+      meta: last.ai_aht_min !== null ? `AI ${fmtDec(last.ai_aht_min, 1)} min` : undefined },
+    { key: 'sla', label: 'SLA met', tip: DEFS.sla, value: fmtPct(last.sla_met_pct), needs: 'Needs Kustomer and Zendesk',
+      chg: chg(change(last.sla_met_pct, prev?.sla_met_pct ?? null, 1), 'pts', 1), meta: last.sla_target_pct !== null ? `Target ${fmtPct(last.sla_target_pct)}` : undefined },
+    { key: 'agents', label: 'Human agents', tip: DEFS.agents, value: fmtInt(last.human_agents), needs: 'Needs the MODO feed',
+      chg: chg(change(last.human_agents, prev?.human_agents ?? null, 0), '', 0, 0),
+      meta: last.tickets_per_agent !== null ? `${fmtInt(last.tickets_per_agent)} tickets each` : undefined },
+  ]
+}
+
+export function modoCards(last: ModoRow | null, prev: ModoRow | null): Kpi[] {
+  if (!last) return []
+  const p = prev
+  return [
+    { key: 'contacts', label: 'Contacts handled', tip: DEFS.modoContacts, value: fmtInt(last.contacts), chg: chg(changePct(last.contacts, p?.contacts ?? null), '%', 0) },
+    { key: 'csat', label: 'Satisfaction (out of 5)', tip: DEFS.modoCsat, value: fmtDec(last.csat, 2), chg: chg(change(last.csat, p?.csat ?? null, 2), 'pts', 1, 2),
+      meta: last.csat_target !== null ? `Target ${fmtDec(last.csat_target, 2)}` : undefined },
+    { key: 'aht', label: 'AHT, overall', tip: DEFS.modoAht, value: last.aht_min === null ? DASH : fmtDec(last.aht_min, 2) + ' min', chg: chg(change(last.aht_min, p?.aht_min ?? null, 2), 'min', -1, 2),
+      meta: last.aht_target_min !== null ? `Target ${fmtDec(last.aht_target_min, 2)} min` : undefined },
+    { key: 'quality', label: 'Quality', tip: DEFS.modoQuality, value: fmtPct(last.quality_pct, 2), chg: chg(change(last.quality_pct, p?.quality_pct ?? null, 2), 'pts', 1, 2),
+      meta: last.quality_target_pct !== null ? `Target ${fmtPct(last.quality_target_pct, 2)}` : undefined },
+    { key: 'attendance', label: 'Attendance', tip: DEFS.modoAttendance, value: fmtPct(last.attendance_pct, 2), chg: chg(change(last.attendance_pct, p?.attendance_pct ?? null, 2), 'pts', 1, 2) },
+    { key: 'agents', label: 'Agents', tip: DEFS.modoAgents, value: fmtInt(last.agents), chg: chg(change(last.agents, p?.agents ?? null, 0), '', 0, 0),
+      meta: last.productive_hours !== null ? `${fmtInt(last.productive_hours)} productive hours` : undefined },
+  ]
+}
+
+/** Contacts the MODO app does not split by channel, so the stacked bars add up to the total. */
+export function modoChartRows(rows: ModoRow[]) {
+  return rows.map(r => ({
+    ...r,
+    other: r.contacts === null ? null : Math.max(0, r.contacts - (r.chat_contacts ?? 0) - (r.email_contacts ?? 0) - (r.redemption_contacts ?? 0)),
+  }))
+}
+
+// ---------------------------------------------------------------- headline
+export function headline(scope: string, last: WeekRow | null, prev: WeekRow | null): string {
+  if (!last) return ''
+  const week = fmtDay(last.week_start)
+  const rate = last.automation_pct ?? last.full_auto_resolution_pct
+  if (rate === null) return `In the week of ${week}, gameLM worked ${fmtInt(last.full_auto_tickets)} tickets for ${scope}.`
+  const base = last.automation_pct !== null ? `${fmtInt(last.tickets)} tickets` : `${fmtInt(last.full_auto_tickets)} Full Auto tickets`
+  const prevRate = prev ? (last.automation_pct !== null ? prev.automation_pct : prev.full_auto_resolution_pct) : null
+  const d = change(rate, prevRate, 1)
+  const move = d === null ? '' : d === 0 ? ', level with the week before' : `, ${d > 0 ? 'up' : 'down'} ${fmtDec(Math.abs(d), 1)} points`
+  return `In the week of ${week}, gameLM resolved ${fmtPct(rate)} of ${base} for ${scope}${move}.`
+}
+
+// ---------------------------------------------------------------- freshness
+export const STALE_HOURS = 30
+export type SectionState = 'live' | 'stale' | 'none'
+export interface Freshness { state: SectionState; asOf: string | null }
+/** A section is live when its source last succeeded within 30 hours, stale when older, none when it has never run. */
+export function freshness(source: string, states: SyncState[], now = Date.now()): Freshness {
+  const s = states.find(x => x.source === source)
+  const at = s?.last_success_at ? new Date(s.last_success_at).getTime() : NaN
+  if (isNaN(at)) return { state: 'none', asOf: null }
+  return { state: now - at > STALE_HOURS * 3600_000 ? 'stale' : 'live', asOf: s!.last_success_at }
+}
+/** The oldest "data as of" across the sources that have run. */
+export function oldestAsOf(sources: string[], states: SyncState[]): string | null {
+  const ats = sources.map(s => states.find(x => x.source === s)?.last_success_at).filter((x): x is string => !!x)
+  return ats.length ? ats.reduce((a, b) => (new Date(a) < new Date(b) ? a : b)) : null
+}
+
+// ---------------------------------------------------------------- chart helpers
+/** True when at least one of the keys has a value in any row, so an all-empty chart can say why. */
+export const hasData = (rows: object[], keys: string[]) => rows.some(r => keys.some(k => num((r as Record<string, unknown>)[k]) !== null))
+
+// ---------------------------------------------------------------- definitions
+const DEFS = {
+  tickets: 'Every ticket created in the week in any channel gameLM could see. From Kustomer (MODO) and Zendesk (BetSaracen, Soaring Eagle).',
+  fullAuto: 'Non-test tickets Full Auto worked that reached a final outcome. From Snowflake.',
+  resolved: 'Tickets gameLM resolved with no human. Until helpdesk totals arrive this is the share of Full Auto tickets; afterwards it is the share of all tickets.',
+  handed: 'Tickets gameLM passed to a human, on the same basis as Resolved by gameLM.',
+  csat: 'Average survey rating out of 5. The headline blends the AI and human scores, weighted by responses.',
+  ahtHuman: 'Average agent minutes on handed-over and human-only tickets. The AI figure is minutes from the first Full Auto turn to resolution.',
+  sla: "Share of tickets whose first reply met the customer's contracted SLA.",
+  agents: 'Agents working tickets in the week.',
+  modoContacts: 'Contacts the Manila team handled in the week.',
+  modoCsat: 'Average survey score out of 5.',
+  modoAht: 'Average handle time in minutes, against target.',
+  modoQuality: 'QA score, against target.',
+  modoAttendance: 'Attendance rate in the week.',
+  modoAgents: 'Agent headcount in the week.',
+}
+
+export const DEFINITIONS: [string, string][] = [
+  ['Weeks', 'Monday to Sunday, Eastern time, to match Snowflake and Metabase. "Last full week" is the most recent completed week and changes compare it with the week before.'],
+  ['Full Auto tickets', DEFS.fullAuto],
+  ['Resolved by gameLM', 'Full Auto tickets that were fully automated and never escalated. Shown as a share of Full Auto tickets until helpdesk totals are connected, then as a share of all tickets. The portfolio says which basis it used.'],
+  ['Handed over', 'Full Auto tickets with any escalation to a human, on the same basis as Resolved by gameLM.'],
+  ['Human only', 'All tickets minus Full Auto tickets: tickets that never reached gameLM. Needs helpdesk totals.'],
+  ['Full Auto resolution rate', 'Resolved by gameLM divided by Full Auto tickets. This is the rate Metabase shows today.'],
+  ['AI outcome rate', '(Resolved + Handed over) divided by all tickets: the share of tickets gameLM touched. Needs helpdesk totals.'],
+  ['CSAT', DEFS.csat],
+  ['AHT', DEFS.ahtHuman],
+  ['SLA met', DEFS.sla],
+  ['Human agents', 'Agents working tickets in the week, from the MODO app for MODO and from Snowflake agent tables for copilot customers.'],
+  ['Portfolio status', 'On track when a customer meets both its automation and SLA targets, Watch when it misses one, At risk when it misses both. A measure with no target or no data is not judged.'],
+  ['Scenarios', 'One row per playbook gameLM runs for a customer, read from the Mustang repository. New playbooks start as In build until CS sets them Live.'],
+  ['Modo human team', 'The Manila team, all departments, from the MODO Performance app: contacts, satisfaction, handle time, quality, attendance, agents and productive hours.'],
+]
+
+export const SOURCES = {
+  snowflake: 'Snowflake', helpdesk: 'Kustomer and Zendesk', modo: 'MODO', playbooks: 'Mustang', pipedrive: 'Pipedrive',
+} as const

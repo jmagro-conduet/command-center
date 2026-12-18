@@ -24,7 +24,7 @@ import Strategy from './pages/Strategy'
 import Collateral from './pages/Collateral'
 import Home from './pages/Home'
 import Operators from './pages/Operators'
-import ComingSoon from './pages/ComingSoon'
+import CustomerSuccess from './pages/CustomerSuccess'
 import SalesFunnel from './pages/SalesFunnel'
 import CommandPalette from './components/CommandPalette'
 import { canOpen } from './lib/access/core'
@@ -129,7 +129,7 @@ function AppShell() {
     switch (page) {
       case 'home':        return <Home         key={viewKey} onNavigate={handleNavigate} />
       case 'operators':   return <Operators    key={viewKey} onNavigate={handleNavigate} />
-      case 'customer-success': return <ComingSoon key={viewKey} page={page} />
+      case 'customer-success': return <CustomerSuccess key={viewKey} />
       case 'sales-funnel': return <SalesFunnel key={viewKey} onNavigate={handleNavigate} />
       case 'log-ticket':  return <LogTicket    key={viewKey} />
       case 'bulletin':    return <Bulletin     key={viewKey} />
