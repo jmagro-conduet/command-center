@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, Bot, Building2, CalendarCheck, CheckCircle2, ClipboardCheck, Clock, FileSearch, Flag, Inbox, Info, Layers, ArrowRightLeft, ShieldCheck, Smile, Users } from 'lucide-react'
+import { ArrowDown, ArrowUp, Bot, Building2, CalendarCheck, CheckCircle2, ClipboardCheck, Clock, FileSearch, Flag, Inbox, Info, Layers, ArrowRightLeft, ShieldCheck, Smile, Tags as TopicsIcon, Users } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { pageAccessFor } from '../lib/pageAccess'
 import PageHeader from '../components/PageHeader'
 import {
-  DEFINITIONS, SOURCES, fmtDay, fmtStamp, freshness, headlineParts, kpiCards, modoCards, oldestAsOf, originLine,
+  DEFINITIONS, SOURCES, fmtDay, fmtStamp, freshness, headlineParts, kpiCards, latestCategoryWeek, modoCards, oldestAsOf, originLine,
 } from '../lib/cs/logic'
 import Ico from './cs/Ico'
 import type { Kpi, Scenario } from '../lib/cs/logic'
@@ -14,6 +14,7 @@ import type { Read } from '../lib/cs/useCs'
 import { ModoCharts, TrendCharts } from './cs/Charts'
 import { PocTable, PortfolioTable, ScenariosTable } from './cs/Tables'
 import Targets from './cs/Targets'
+import TopicsTable from './cs/Topics'
 import './home.css'
 import './cs/cs.css'
 
@@ -111,6 +112,10 @@ export default function CustomerSuccess() {
 
   const weeklyMsg = loadingOr(cs.weekly, cust === null ? 'No weeks of data yet.' : 'No weeks of data for this customer.')
   const modoMsg = loadingOr(cs.modo, 'Waiting for the MODO feed. The six figures and three charts appear here once the first week arrives.')
+  const topicWeek = latestCategoryWeek(cs.categories.data)
+  const myScenarios = cs.scenarios.data.filter(s => cust === null || s.customer_id === cust)
+  const coverage = cs.scenarios.state !== 'ready' ? 'Every playbook Raphie runs.'
+    : `${myScenarios.length} ${myScenarios.length === 1 ? 'playbook' : 'playbooks'}, ${myScenarios.filter(s => s.status === 'Live').length} live. Open to see each one and set its status.`
   const cards = kpiCards(last, prev)
   const lede = headlineParts(scope, last, prev)
 
@@ -141,6 +146,11 @@ export default function CustomerSuccess() {
         {!weeklyMsg && <p className="cs-foot">Resolved and handed over are shares of Full Auto tickets until the helpdesk totals are connected. Cards marked "Needs" are waiting for their source.</p>}
       </Panel>
 
+      <Panel icon={TopicsIcon} ai title="What Raphie handles, by topic" sub={`${topicWeek ? `Week of ${fmtDay(topicWeek)}. ` : ''}The topic Full Auto recognised for each ticket, and how many Raphie resolved, for ${scope}.`} tag={<Tags source="snowflake" states={cs.sync} />}>
+        <TopicsTable read={cs.categories} customer={cust === null ? null : names.get(cust) || ''} />
+        {topicWeek && <p className="cs-foot">Resolved and handed over are Full Auto tickets. Tickets with no topic recorded are listed last. The small chart skips weeks with fewer than five tickets.</p>}
+      </Panel>
+
       {weeklyMsg
         ? <section className="hub-card cs-panel"><Notice>{weeklyMsg}</Notice></section>
         : <TrendCharts rows={trend} tagFor={s => <Tags source={s} states={cs.sync} />} />}
@@ -149,10 +159,15 @@ export default function CustomerSuccess() {
         <PortfolioTable read={cs.portfolio} picked={cust} onPick={setCust} />
       </Panel>
 
-      <Panel icon={Layers} ai title="Scenarios" sub={cust === null ? 'Every playbook gameLM runs, by customer.' : `Playbooks for ${scope}.`} tag={<Tags source="playbooks" states={cs.sync} />}>
+      <details className="hub-card cs-panel cs-coverage">
+        <summary>
+          <Ico icon={Layers} ai />
+          <span className="cs-panel-title"><h2>Build coverage: the playbooks behind it</h2><span className="cs-sub">{coverage}</span></span>
+          <Tags source="playbooks" states={cs.sync} />
+        </summary>
         <ScenariosTable read={cs.scenarios} names={names} picked={cust} canEdit={access.canEdit} onStatus={changeStatus} />
         {editMsg && <p className="cs-msg" role="alert">{editMsg}</p>}
-      </Panel>
+      </details>
 
       <Panel icon={Flag} title="POC tracker" sub="Deals in a proof-of-concept stage." tag={<Tags source="pipedrive" states={cs.sync} />}>
         <PocTable read={cs.pocs} />

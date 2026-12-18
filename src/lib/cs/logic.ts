@@ -52,6 +52,20 @@ export interface Scenario {
   status: 'Planned' | 'In build' | 'Live' | 'Retired'; go_live_date: string | null; automation_rate_pct: number | null
 }
 
+/** One customer, week and Full Auto category, from cs_v_category_weekly (or the all-customer sum of it). */
+export interface CategoryRow {
+  week_start: string
+  customer_id?: number
+  customer?: string
+  category: string
+  tickets: number
+  fully_automated: number
+  escalated: number
+  resolution_pct: number | null
+  handover_pct: number | null
+  share_pct: number | null
+}
+
 export interface Poc {
   pipedrive_deal_id: number; customer: string; owner: string | null; stage: string | null; progress_pct: number | null
   health: string | null; success_metric: string | null; target: string | null; current: string | null
@@ -227,6 +241,53 @@ export function oldestAsOf(sources: string[], states: SyncState[]): string | nul
 /** True when at least one of the keys has a value in any row, so an all-empty chart can say why. */
 export const hasData = (rows: object[], keys: string[]) => rows.some(r => keys.some(k => num((r as Record<string, unknown>)[k]) !== null))
 
+// ---------------------------------------------------------------- topics (Full Auto categories)
+/** Stored for a Full Auto ticket that has no dominant toolchain category. */
+export const NO_CATEGORY = '_none'
+
+// The categories arrive as internal names. These are the words CS uses. Anything not listed here is spelled out
+// from its name ("some_new_topic" becomes "Some new topic"), so a new category never shows as raw code.
+const TOPIC_LABELS: Record<string, string> = {
+  faq: 'FAQ', account_locked: 'Account locked', bet_settlement_issue: 'Bet settlement', withdrawal_problem: 'Withdrawal problem',
+  deposit_problem: 'Deposit problem', unclear: 'Unclear', other: 'Other', [NO_CATEGORY]: 'No category recorded',
+}
+// MODO is a sweepstakes product: its players purchase and redeem, so CS says purchase and redemption.
+const TOPIC_LABELS_MODO: Record<string, string> = { withdrawal_problem: 'Redemption problem', deposit_problem: 'Purchase problem' }
+// With every customer together the same category covers both wordings.
+const TOPIC_LABELS_ALL: Record<string, string> = { withdrawal_problem: 'Withdrawal or redemption problem', deposit_problem: 'Deposit or purchase problem' }
+
+/** customer: a customer's name for a one-customer view, null or undefined for all customers together. */
+export function categoryLabel(category: string, customer?: string | null): string {
+  const own = customer === undefined || customer === null ? TOPIC_LABELS_ALL : customer === 'MODO' ? TOPIC_LABELS_MODO : null
+  const hit = (own && own[category]) || TOPIC_LABELS[category]
+  if (hit) return hit
+  const spaced = category.replace(/_+/g, ' ').trim()
+  return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : category
+}
+
+/** The most recent week present in the rows, or null. */
+export function latestCategoryWeek(rows: CategoryRow[]): string | null {
+  return rows.length ? rows.reduce((a, r) => (r.week_start > a ? r.week_start : a), rows[0].week_start) : null
+}
+
+/** The rows of one week, busiest topic first, with "no category recorded" always last. */
+export function categoryTable(rows: CategoryRow[], week: string | null): CategoryRow[] {
+  if (!week) return []
+  return rows.filter(r => r.week_start === week)
+    .sort((a, b) => (a.category === NO_CATEGORY ? 1 : 0) - (b.category === NO_CATEGORY ? 1 : 0) || b.tickets - a.tickets || a.category.localeCompare(b.category))
+}
+
+/**
+ * A category's resolution rate week by week, for its sparkline. A week with fewer than minTickets tickets is a
+ * gap (null), because one ticket in three would draw a swing that means nothing. Weeks come from every category,
+ * so each sparkline lines up on the same axis.
+ */
+export function categoryTrend(rows: CategoryRow[], category: string, minTickets = 5): { weeks: string[]; points: (number | null)[] } {
+  const weeks = [...new Set(rows.map(r => r.week_start))].sort()
+  const mine = new Map(rows.filter(r => r.category === category).map(r => [r.week_start, r]))
+  return { weeks, points: weeks.map(w => { const r = mine.get(w); return r && r.tickets >= minTickets ? r.resolution_pct : null }) }
+}
+
 // ---------------------------------------------------------------- definitions
 const DEFS = {
   tickets: 'Every ticket created in the week in any channel gameLM could see. From Kustomer (MODO) and Zendesk (BetSaracen, Soaring Eagle).',
@@ -258,6 +319,7 @@ export const DEFINITIONS: [string, string][] = [
   ['SLA met', DEFS.sla],
   ['Human agents', 'Agents working tickets in the week, from the MODO app for MODO and from Snowflake agent tables for copilot customers.'],
   ['Portfolio status', 'On track when a customer meets both its automation and SLA targets, Watch when it misses one, At risk when it misses both. A measure with no target or no data is not judged.'],
+  ['Topics', 'The topic Full Auto recognised for each ticket (withdrawal, account locked and so on), with how many tickets in it Raphie resolved and how many it handed over. Resolution rate is resolved tickets divided by the topic\'s tickets. A ticket with no topic is shown as "No category recorded". The small chart shows the rate week by week and skips weeks with fewer than five tickets.'],
   ['Scenarios', 'One row per playbook gameLM runs for a customer, read from the Mustang repository. New playbooks start as In build until CS sets them Live.'],
   ['Modo human team', 'The Manila team, all departments, from the MODO Performance app: contacts, satisfaction, handle time, quality, attendance, agents and productive hours.'],
 ]

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { authClient } from '../supabase'
 import { num } from './logic'
-import type { ModoRow, Poc, PortfolioRow, Scenario, SyncState, WeekRow } from './logic'
+import type { CategoryRow, ModoRow, Poc, PortfolioRow, Scenario, SyncState, WeekRow } from './logic'
 
 // Data layer for the Customer Success page. It reads only the cs_* views and tables that the cs-sync job
-// fills (supabase/migrations/20261218_customer_success.sql), through authClient, the signed-in person's own
+// fills (supabase/migrations/20261218_customer_success.sql and 20261219_cs_categories.sql), through authClient, the signed-in person's own
 // client, so the row-level security there decides who can see what. Don't swap this for the service-role
 // client, and don't call a source system from here. Each read has its own state, so one failing section
 // never takes the page down with it.
@@ -61,6 +61,16 @@ export function useCs(customerId: number | null, tick = 0) {
       : authClient.from('cs_v_weekly').select('*').eq('customer_id', customerId).order('week_start', { ascending: true })
     return (await rows<Record<string, unknown>>(q)).map(cleanWeek)
   }, [customerId], tick)
+  const categories = useRead<CategoryRow[]>([], async () => {
+    const q = customerId === null
+      ? authClient.from('cs_v_category_weekly_all').select('*').order('week_start', { ascending: true })
+      : authClient.from('cs_v_category_weekly').select('*').eq('customer_id', customerId).order('week_start', { ascending: true })
+    return (await rows<Record<string, unknown>>(q)).map(r => ({
+      week_start: String(r.week_start), category: String(r.category),
+      tickets: Number(r.tickets) || 0, fully_automated: Number(r.fully_automated) || 0, escalated: Number(r.escalated) || 0,
+      resolution_pct: num(r.resolution_pct), handover_pct: num(r.handover_pct), share_pct: num(r.share_pct),
+    }))
+  }, [customerId], tick)
   const modo = useRead<ModoRow[]>([], async () => {
     const r = await rows<ModoRow>(authClient.from('cs_modo_weekly').select('*').order('week_start', { ascending: false }).limit(13))
     return r.reverse().map(x => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k === 'week_start' ? v : num(v)])) as unknown as ModoRow)
@@ -68,7 +78,7 @@ export function useCs(customerId: number | null, tick = 0) {
   const scenarios = useRead<Scenario[]>([], () => rows<Scenario>(authClient.from('cs_scenarios').select('*').order('customer_id').order('playbook_slug')), [], tick)
   const pocs = useRead<Poc[]>([], () => rows<Poc>(authClient.from('cs_pocs').select('*').order('target_end', { ascending: true, nullsFirst: false })), [], tick)
   const sync = useRead<SyncState[]>([], () => rows<SyncState>(authClient.from('cs_sync_state').select('source, last_success_at')), [], tick)
-  return { customers, portfolio, weekly, modo, scenarios, pocs, sync }
+  return { customers, portfolio, weekly, categories, modo, scenarios, pocs, sync }
 }
 
 /** The target in force for each customer is the latest effective_from; the editor shows and writes these rows. */

@@ -114,3 +114,43 @@ test('the origin line names what is connected and what is still to come', () => 
   assert.match(L.originLine(['snowflake', 'helpdesk', 'modo', 'playbooks', 'pipedrive'].map(source => ({ source, cursor: null, last_success_at: at }))), /^Connected: .*\.$/)
   assert.doesNotMatch(L.originLine([{ source: 'snowflake', cursor: null, last_success_at: null }]), /Full Auto outcomes/)
 })
+
+const cat = (week, category, tickets, fully_automated, escalated) => ({
+  week_start: week, category, tickets, fully_automated, escalated,
+  resolution_pct: tickets ? Math.round((1000 * fully_automated) / tickets) / 10 : null, handover_pct: null, share_pct: null,
+})
+
+test('topic labels use the words CS uses, per customer, and never show raw code', () => {
+  assert.equal(L.categoryLabel('account_locked', 'BetSaracen'), 'Account locked')
+  assert.equal(L.categoryLabel('faq', null), 'FAQ')
+  assert.equal(L.categoryLabel(L.NO_CATEGORY, 'MODO'), 'No category recorded')
+  assert.equal(L.categoryLabel('withdrawal_problem', 'BetSaracen'), 'Withdrawal problem')
+  assert.equal(L.categoryLabel('withdrawal_problem', 'MODO'), 'Redemption problem')
+  assert.equal(L.categoryLabel('deposit_problem', 'MODO'), 'Purchase problem')
+  assert.equal(L.categoryLabel('withdrawal_problem', null), 'Withdrawal or redemption problem')
+  assert.equal(L.categoryLabel('some_new_topic', 'MODO'), 'Some new topic')
+  assert.equal(L.categoryLabel('close', 'MODO'), 'Close')
+})
+
+test('the topic table is the latest week, busiest first, with no-category last', () => {
+  const rows = [
+    cat('2026-11-30', 'faq', 9, 3, 6), cat('2026-12-07', 'account_locked', 40, 14, 26), cat('2026-12-07', L.NO_CATEGORY, 46, 0, 46),
+    cat('2026-12-07', 'faq', 342, 89, 253), cat('2026-12-07', 'withdrawal_problem', 15, 10, 5),
+  ]
+  assert.equal(L.latestCategoryWeek(rows), '2026-12-07')
+  assert.deepEqual(L.categoryTable(rows, '2026-12-07').map(r => r.category), ['faq', 'account_locked', 'withdrawal_problem', L.NO_CATEGORY])
+  assert.equal(L.latestCategoryWeek([]), null)
+  assert.deepEqual(L.categoryTable(rows, null), [])
+})
+
+test('topic trend lines up on every week and leaves a gap where a week has too few tickets', () => {
+  const rows = [
+    cat('2026-11-16', 'faq', 20, 5, 15), cat('2026-11-23', 'faq', 3, 3, 0), cat('2026-12-07', 'faq', 40, 20, 20),
+    cat('2026-11-16', 'close', 8, 4, 4), cat('2026-11-23', 'other', 6, 0, 6), cat('2026-12-07', 'other', 6, 0, 6),
+  ]
+  const t = L.categoryTrend(rows, 'faq')
+  assert.deepEqual(t.weeks, ['2026-11-16', '2026-11-23', '2026-12-07'])
+  assert.deepEqual(t.points, [25, null, 50])
+  assert.deepEqual(L.categoryTrend(rows, 'close').points, [50, null, null])
+  assert.deepEqual(L.categoryTrend(rows, 'missing').points, [null, null, null])
+})

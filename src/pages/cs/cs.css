@@ -98,6 +98,14 @@ td.cs-msg { text-align: center; padding: 24px 12px; color: var(--text-tertiary);
 .cs-prog i { display: block; height: 100%; background: var(--primary); border-radius: 100px; }
 .cs-prog b { font-weight: 500; font-size: 12px; }
 
+/* topics: volume bars are neutral, the rate line is purple because it is what Raphie resolved */
+.cs-prog--vol .track { width: 80px; }
+.cs-prog--vol i { background: var(--border-strong); }
+.cs-prog--vol b { min-width: 32px; text-align: right; color: var(--text-secondary); font-size: 13px; font-weight: 400; }
+.cs-spark { display: block; }
+.cs-spark-none { color: var(--text-disabled); }
+.cs-topics td:first-child { font-weight: 500; }
+
 /* targets form */
 .cs-targets { display: grid; gap: 14px; }
 .cs-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 12px; align-items: end; }
@@ -113,6 +121,9 @@ details.cs-panel > summary::after { content: '\203A'; margin-left: auto; font-si
 details.cs-panel[open] > summary::after { transform: rotate(90deg); }
 details.cs-panel > summary:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 8px; }
 details.cs-panel[open] > summary { margin-bottom: 4px; }
+.cs-coverage > summary .cs-tag { margin-left: auto; }
+.cs-coverage > summary::after { margin-left: 0; }
+.cs-coverage > summary .cs-panel-title { flex: 1; min-width: 200px; }
 .cs-defs dl { margin: 0; display: grid; gap: 10px; max-width: 760px; }
 .cs-defs dt { font-size: 13px; font-weight: 500; }
 .cs-defs dd { margin: 2px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-secondary); }
