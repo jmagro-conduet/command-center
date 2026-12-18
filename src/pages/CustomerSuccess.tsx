@@ -140,7 +140,7 @@ export default function CustomerSuccess() {
 
       <Panel icon={CalendarCheck} title="Last full week" sub={last ? `Week of ${fmtDay(last.week_start)}, ${scope}, compared with the week before.` : scope} tag={<Tags source="snowflake" states={cs.sync} />}>
         {weeklyMsg ? <Notice>{weeklyMsg}</Notice> : <div className="cs-grid cs-grid--kpi">{cards.map(k => <KpiCard key={k.key} k={k} />)}</div>}
-        {!weeklyMsg && <p className="cs-foot">Resolved and handed over are shares of Full Auto tickets until the helpdesk totals are connected. Cards marked "Needs" are waiting for their source.</p>}
+        {!weeklyMsg && <p className="cs-foot">Automated and escalated are shares of Full Auto tickets until the helpdesk totals are connected. Cards marked "Needs" are waiting for their source.</p>}
       </Panel>
 
       {weeklyMsg
@@ -151,9 +151,9 @@ export default function CustomerSuccess() {
         <PortfolioTable read={cs.portfolio} picked={cust} onPick={setCust} />
       </Panel>
 
-      <Panel icon={TopicsIcon} ai title="What Raphie handles, by topic" sub={`${topicWeek ? `Week of ${fmtDay(topicWeek)}. ` : ''}The topic Full Auto recognised for each ticket, and how many Raphie resolved, for ${scope}.`} tag={<Tags source="snowflake" states={cs.sync} />}>
+      <Panel icon={TopicsIcon} ai title="What Raphie handles, by topic" sub={`${topicWeek ? `Week of ${fmtDay(topicWeek)}. ` : ''}The topic Full Auto recognised for each ticket, and how many Raphie automated, for ${scope}.`} tag={<Tags source="snowflake" states={cs.sync} />}>
         <TopicsTable read={cs.categories} customer={cust === null ? null : names.get(cust) || ''} />
-        {topicWeek && <p className="cs-foot">Resolved and handed over are Full Auto tickets. Tickets with no topic recorded are listed last. The small chart skips weeks with fewer than five tickets.</p>}
+        {topicWeek && <p className="cs-foot">Automated and escalated are Full Auto tickets. Tickets with no topic recorded are listed last. The small chart skips weeks with fewer than five tickets.</p>}
       </Panel>
 
       <Panel icon={Flag} title="POC tracker" sub="Deals in a proof-of-concept stage." tag={<Tags source="pipedrive" states={cs.sync} />}>

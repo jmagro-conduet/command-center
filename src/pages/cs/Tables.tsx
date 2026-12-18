@@ -20,7 +20,7 @@ export function PortfolioTable({ read, picked, onPick }: { read: Read<PortfolioR
     <div className="cs-tablewrap">
       <table className="cs-table">
         <thead><tr>
-          <th>Customer</th><th>Status</th><th className="n">Full Auto tickets</th><th className="n">Resolved by gameLM</th><th className="n">Target</th>
+          <th>Customer</th><th>Status</th><th className="n">Full Auto tickets</th><th className="n">Automated</th><th className="n">Target</th>
           <th className="n">CSAT</th><th className="n">Human AHT</th><th className="n">SLA met</th><th className="n">SLA target</th><th className="n">Live scenarios</th>
         </tr></thead>
         <Msg read={read} cols={10} empty="No customers yet.">

@@ -47,7 +47,7 @@ export default function TopicsTable({ read, customer }: { read: Read<CategoryRow
     <div className="cs-tablewrap">
       <table className="cs-table cs-topics">
         <thead><tr>
-          <th>Topic</th><th className="n">Tickets</th><th>Share of tickets</th><th className="n">Resolved</th><th className="n">Handed over</th>
+          <th>Topic</th><th className="n">Tickets</th><th>Share of tickets</th><th className="n">Automated</th><th className="n">Escalated</th>
           <th className="n">Resolution rate</th><th>By week</th>
         </tr></thead>
         <tbody>

@@ -64,11 +64,11 @@ export function TrendCharts({ rows, tagFor }: { rows: WeekRow[]; tagFor: TagFor 
   const lineProps = { dot: { r: 2.5, strokeWidth: 0 }, strokeWidth: 2, isAnimationActive: false, connectNulls: false } as const
   return (
     <div className="cs-grid cs-grid--trend">
-      <Card icon={Inbox} ai source="snowflake" tagFor={tagFor} title={hasTickets ? 'Tickets by who resolved them' : 'Full Auto tickets by outcome'} sub="Per week" legend={[{ label: 'Resolved by gameLM', color: C.ai }, { label: 'Handed over', color: C.hand }, ...(hasTickets ? [{ label: 'Human only', color: C.human }] : [])]}>
+      <Card icon={Inbox} ai source="snowflake" tagFor={tagFor} title={hasTickets ? 'Tickets by who handled them' : 'Full Auto tickets by outcome'} sub="Per week" legend={[{ label: 'Automated', color: C.ai }, { label: 'Escalated', color: C.hand }, ...(hasTickets ? [{ label: 'Human only', color: C.human }] : [])]}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={rows} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
             {grid}{xAxis}{yAxis(v => fmtInt(v))}
-            <Tooltip cursor={{ fill: 'rgba(0, 0, 0, 0.04)' }} content={Tip({ ai_resolved: { label: 'Resolved by gameLM', f: fmtInt }, handed_over: { label: 'Handed over', f: fmtInt }, human_only: { label: 'Human only', f: fmtInt } })} />
+            <Tooltip cursor={{ fill: 'rgba(0, 0, 0, 0.04)' }} content={Tip({ ai_resolved: { label: 'Automated', f: fmtInt }, handed_over: { label: 'Escalated', f: fmtInt }, human_only: { label: 'Human only', f: fmtInt } })} />
             <Bar dataKey="ai_resolved" stackId="t" fill={C.ai} isAnimationActive={false} />
             <Bar dataKey="handed_over" stackId="t" fill={C.hand} isAnimationActive={false} />
             {hasTickets && <Bar dataKey="human_only" stackId="t" fill={C.human} isAnimationActive={false} radius={[3, 3, 0, 0]} />}
