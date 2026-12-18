@@ -1,19 +1,24 @@
-/* Collateral: the "what you can build" cards. Purple marks what Raphie authors, so the icon tiles are purple; the page
-   itself is not interactive here, so the cards have no hover state. Tokens only. */
-.col-builders { display: flex; flex-direction: column; gap: 14px; }
-.col-builders-head h2 { font-family: var(--font-display); font-size: 20px; font-weight: 600; margin: 0; }
-.col-builders-head p { margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: var(--text-secondary); max-width: 640px; }
+/* Collateral: two sections that share one card style. Purple tiles mark what Raphie authors (the plugin's builders);
+   neutral tiles mark where people find it (the Deck Library). The cards are not interactive, so they have no hover state.
+   The one primary action on the page is the Open the Deck Library button. Tokens only. */
+.col-section { display: flex; flex-direction: column; gap: 14px; }
+.col-section + .col-section { margin-top: 12px; }
+.col-section-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; }
+.col-section-head h2 { font-family: var(--font-display); font-size: 20px; font-weight: 600; margin: 0; }
+.col-section-head p { margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: var(--text-secondary); max-width: 640px; }
+.col-cta { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; flex: none; }
 
 .col-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
 .col-card { gap: 0; padding: 18px; }
 .col-card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
-.col-ico { width: 44px; height: 44px; border-radius: 12px; background: var(--ai-bg); color: var(--ai-text); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.col-ico { width: 44px; height: 44px; border-radius: 12px; background: var(--border-subtle); color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.col-ico.ai { background: var(--ai-bg); color: var(--ai-text); }
 .col-pill { font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 100px; background: var(--border-subtle); color: var(--text-secondary); white-space: nowrap; }
 .col-card h3 { font-family: var(--font-display); font-size: 16px; font-weight: 600; margin: 0; }
-.col-what { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-secondary); flex: 1; }
+.col-text { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-secondary); flex: 1; }
 .col-say { margin: 14px 0 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px 10px; background: var(--page-bg); border-radius: 8px; min-width: 0; }
 .col-say span { font-size: 11px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-tertiary); }
 .col-say code { font-family: var(--font-mono); font-size: 12px; color: #000; overflow-wrap: anywhere; }
 
-.col-note { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
-.col-note svg { flex: none; color: var(--text-tertiary); }
+.col-note { margin: 0; display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.5; color: var(--text-secondary); max-width: 760px; }
+.col-note svg { flex: none; margin-top: 2px; color: var(--text-tertiary); }
