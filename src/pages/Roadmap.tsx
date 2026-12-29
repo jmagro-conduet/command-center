@@ -5,7 +5,7 @@ import { pageAccessFor } from '../lib/pageAccess'
 import { authClient } from '../lib/supabase'
 import { useRoadmap } from '../lib/roadmap/useRoadmap'
 import type { Doc, SnapMeta } from '../lib/roadmap/logic'
-import { allProj, buildRows, candidates, fmt, fmtDT, initiativeOptions, prevQid, qLabelOf, qidOf, quarterForInitiative, quarterName, snapshotQuarter, tiedToInitiative, viewFromSnapshot } from '../lib/roadmap/logic'
+import { allProj, buildRows, candidates, defaultViewName, fmt, fmtDT, initiativeOptions, makeQuarter, prevQid, qLabelOf, qidOf, quarterForInitiative, quarterName, snapshotQuarter, tiedToInitiative, viewFromSnapshot } from '../lib/roadmap/logic'
 import type { Ctx, DrawerState, TabKey } from './roadmap/ui'
 import { Modal } from './roadmap/ui'
 import { saveErr } from './roadmap/helpers'
@@ -53,8 +53,10 @@ export default function Roadmap() {
 
   const today = useMemo(() => new Date(), [])
   const currentName = quarterName(today)
-  // The views are the Linear initiatives someone added. Until one is added there is just the quarter we are in.
-  const views = useMemo(() => (live.views && live.views.length ? live.views : [currentName]), [live.views, currentName])
+  // The views are the Linear initiatives someone added. Until one is added there is just the quarter we are in (or the
+  // one before it, while the new quarter has nothing planned in Linear).
+  const fallbackName = useMemo(() => defaultViewName(live.linear, today), [live.linear, today])
+  const views = useMemo(() => (live.views && live.views.length ? live.views : [fallbackName]), [live.views, fallbackName])
   const snapId = sel.startsWith('snap:') ? sel.slice(5) : ''
   const initiative = views.find(n => same(n, sel)) || views[0]
 
@@ -174,7 +176,7 @@ export default function Roadmap() {
     const pq = prevQid(new Date())
     const hasPrev = snapshots.some(x => x.quarter === pq && x.kind === 'final')
     const now = new Date()
-    if (access.canEdit && !hasPrev && now.getMonth() % 3 === 0 && now.getDate() <= 14 && v.linear.size) {
+    if (access.canEdit && !hasPrev && now.getTime() - makeQuarter(now).qStart.getTime() < 14 * 864e5 && v.linear.size) {
       alert = <div className="rm-alert stale"><b>{qLabelOf(pq)} has no final snapshot.</b> The quarter-close task should have saved one. Take one now from the menu so there's a record of where it landed.</div>
     }
     if (!sync) {
@@ -257,6 +259,13 @@ export default function Roadmap() {
               </div>
             )}
           </div>
+          {isLive && (q.runsTo || (!live.views?.length && fallbackName !== currentName)) && (
+            <p className="rm-qnote">
+              {!live.views?.length && fallbackName !== currentName
+                ? `Showing ${activeInit}: nothing in ${currentName} has dates in Linear yet.`
+                : `${q.qLabel} runs to ${fmt(q.runsTo)}. The last sprint is four weeks because of the holidays.`}
+            </p>
+          )}
         </div>
         <div className="rm-tools">
           <button type="button" className={`rm-fresh ${pill.cls}`} title="Where this data comes from" onClick={() => { setAboutOpen(true); setTimeout(() => document.getElementById('rm-about')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0) }}>

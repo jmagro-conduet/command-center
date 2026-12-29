@@ -6,6 +6,7 @@
 // any of this code knowing which one it has.
 
 import { snapReach } from './intake.ts'
+import { quarterOf, spanOf } from '../../../supabase/functions/_shared/quarters.ts'
 
 export interface Doc { id: string; [k: string]: any }
 export type DocMap = Map<string, Doc>
@@ -79,21 +80,29 @@ export const safeUrl = (u?: string | null) => (/^https?:\/\//i.test(u || '') ? (
 export const newId = (prefix: string) => prefix + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
 
 // ---------- quarters ----------
-export interface Quarter { today: Date; qStart: Date; qEnd: Date; qIdx: number; qLabel: string; qName: string }
+// Which days a quarter covers comes from _shared/quarters.ts: normally the calendar, but a quarter can run longer.
+export interface Quarter { today: Date; qStart: Date; qEnd: Date; qIdx: number; qLabel: string; qName: string; runsTo?: string }
+const localIso = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+/** qEnd is the day after the quarter's last day. `runsTo` is set only for a quarter that runs past the calendar. */
 export function makeQuarter(d: Date): Quarter {
   const today = new Date(d); today.setHours(0, 0, 0, 0)
-  const qIdx = Math.floor(today.getMonth() / 3)
+  const s = quarterOf(localIso(today))
+  const end = D(s.end) as Date
   return {
-    today, qIdx,
-    qStart: new Date(today.getFullYear(), qIdx * 3, 1),
-    qEnd: new Date(today.getFullYear(), qIdx * 3 + 3, 1),
-    qLabel: 'Q' + (qIdx + 1) + ' ' + today.getFullYear(),
-    qName: today.getFullYear() + ' Q' + (qIdx + 1),
+    today, qIdx: s.q - 1,
+    qStart: D(s.start) as Date,
+    qEnd: new Date(end.getFullYear(), end.getMonth(), end.getDate() + 1),
+    qLabel: 'Q' + s.q + ' ' + s.year,
+    qName: s.year + ' Q' + s.q,
+    ...(s.extended ? { runsTo: s.end } : {}),
   }
 }
-export const qidOf = (d: Date) => d.getFullYear() + '-Q' + (Math.floor(d.getMonth() / 3) + 1)
+export const qidOf = (d: Date) => quarterOf(localIso(d)).id
 export const qLabelOf = (qid?: string) => { const m = /^(\d{4})-Q(\d)$/.exec(qid || ''); return m ? 'Q' + m[2] + ' ' + m[1] : qid || '' }
-export const prevQid = (d: Date) => qidOf(new Date(d.getFullYear(), Math.floor(d.getMonth() / 3) * 3 - 1, 15))
+export const prevQid = (d: Date) => {
+  const start = makeQuarter(d).qStart
+  return qidOf(new Date(start.getFullYear(), start.getMonth(), start.getDate() - 1, 12))
+}
 export const xPct = (q: Quarter, d: Date) => Math.max(0, Math.min(100, (d.getTime() - q.qStart.getTime()) / (q.qEnd.getTime() - q.qStart.getTime()) * 100))
 export const doneThisQ = (p: Doc, q: Quarter) => p.status === 'done' && !!p.completedAt && ms(D(String(p.completedAt).slice(0, 10))) >= q.qStart.getTime()
 export const worst = (list: StatusKey[]) => list.slice().sort((a, b) => WORST.indexOf(a) - WORST.indexOf(b))[0]
@@ -197,11 +206,24 @@ export const quarterName = (today: Date): string => makeQuarter(today).qName
 export function quarterForInitiative(name: string, today: Date, projects: Doc[]): Quarter {
   const day0 = new Date(today); day0.setHours(0, 0, 0, 0)
   const m = QRX.exec(String(name).trim())
-  if (m) return { ...makeQuarter(new Date(+m[1], (+m[2] - 1) * 3, 1)), today: day0 }
+  if (m) return { ...makeQuarter(new Date(+m[1], (+m[2] - 1) * 3 + 1, 15)), today: day0 }
   const ds = projects.flatMap(p => [D(p.start), D(p.target)]).filter((d): d is Date => !!d && !isNaN(d.getTime()))
   if (!ds.length) return { ...makeQuarter(day0), qLabel: name, qName: name }
   const lo = new Date(Math.min(...ds.map(d => d.getTime()))), hi = new Date(Math.max(...ds.map(d => d.getTime())))
   return { today: day0, qStart: new Date(lo.getFullYear(), lo.getMonth(), 1), qEnd: new Date(hi.getFullYear(), hi.getMonth() + 1, 1), qIdx: Math.floor(lo.getMonth() / 3), qLabel: name, qName: name }
+}
+
+/**
+ * With no saved views the page shows the current quarter. Until Linear has a dated project for it, the page keeps showing
+ * the quarter before, so it is never blank just because the next quarter has not been planned yet.
+ */
+export function defaultViewName(linear: DocMap, today: Date): string {
+  const listed = (name: string) => [...linear.values()].some(p => tiedToInitiative(p, name) && SHOWN_STATES.includes(String(p.state)) && hasDates(p))
+  const current = quarterName(today)
+  if (listed(current)) return current
+  const start = makeQuarter(today).qStart
+  const before = quarterName(new Date(start.getFullYear(), start.getMonth(), start.getDate() - 1, 12))
+  return listed(before) ? before : current
 }
 
 // ---------- rows: projects, with obvious families nested ----------
@@ -339,6 +361,6 @@ export function viewFromSnapshot(sn: Doc, news: DocMap): ViewData {
 }
 export function snapshotQuarter(sn: Doc): Quarter {
   const m = /^(\d{4})-Q(\d)$/.exec(sn.quarter)
-  const qe = m ? new Date(+m[1], (+m[2]) * 3, 0) : new Date(sn.takenAt)
+  const qe = m ? (D(spanOf(+m[1], +m[2]).end) as Date) : new Date(sn.takenAt)
   return makeQuarter(new Date(Math.min(new Date(sn.asOf || sn.takenAt).getTime(), qe.getTime())))
 }

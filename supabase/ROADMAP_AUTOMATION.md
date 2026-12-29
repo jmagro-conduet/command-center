@@ -7,11 +7,18 @@ inside Supabase on a schedule. There are no Claude routines and nothing to paste
 |---|---|---|---|
 | Roadmap + Board tabs, effort split, sprint cycle, bug / tech-debt counts | `roadmap-linear-sync-daily`, 10:41 daily (about 5:41am ET) | `roadmap-linear-sync` | Linear GraphQL, team RAPH (`LINEAR_API_KEY`) |
 | Industry news | `roadmap-news-sync-daily`, 17:37 daily (about 12:37pm ET) | `roadmap-news-sync` | Slack #ai-newsletter (`SLACK_BOT_TOKEN`) + Claude to extract stories (`ANTHROPIC_API_KEY`) |
-| Past quarters ("Where we landed") | `roadmap-quarter-close`, 06:30 on the 1st of Jan/Apr/Jul/Oct | SQL `roadmap_quarter_close()` | The live roadmap data; also clears the sprint status for the new quarter |
+| Past quarters ("Where we landed") | `roadmap-quarter-close`, 06:30 on the 1st and 11th of Jan/Apr/Jul/Oct (acts only the day after a quarter really ends) | SQL `roadmap_quarter_close()` | The live roadmap data; also clears the sprint status for the new quarter |
 | Status this sprint | On demand: "Draft with Claude" in Edit sprint status | `roadmap-sprint-draft` | Live Linear-derived data; an editor reviews and saves |
 
 Hand-edited layers (pieces of work, project team overrides, RICE scores and ideas, cutline, OKRs, sprint status) live in the
 same table and are edited in the app. The jobs never write them, except the quarter close clearing the sprint status.
+
+## Quarters that run long
+
+A quarter is the calendar quarter unless the business decides it runs longer. 2026 Q4 ends on 10 January 2027 (the last
+sprint is four weeks, over the holidays). The exception is listed in two places that must agree:
+`functions/_shared/quarters.ts` (page and Linear sync) and `roadmap_quarter_close()` in
+`migrations/20261229_roadmap_q4_ends_jan10.sql`.
 
 ## Secrets and auth
 

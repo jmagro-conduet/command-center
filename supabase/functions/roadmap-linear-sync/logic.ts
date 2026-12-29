@@ -10,6 +10,8 @@
 //   * hand-maintained fields (krs, krFrom, theme, track when unlabeled) are
 //     carried over from the existing doc
 
+import { quarterOf, spanOf } from '../_shared/quarters.ts'
+
 export interface LProject {
   id: string; identifier?: string; slugId: string; name: string; url: string
   statusName: string; statusType: string
@@ -35,15 +37,14 @@ export interface ExistingDoc { id: string; data: Record<string, any> }
 
 // ---------- dates ----------
 export interface QuarterInfo { qStart: string; prevQStart: string; windowName: string }
-// `now` is interpreted in America/New_York, matching how the team reads "this quarter".
+// `now` is interpreted in America/New_York, matching how the team reads "this quarter". Which days a quarter covers comes
+// from _shared/quarters.ts, so a quarter that runs past the calendar keeps its issue counts until it really ends.
 export function quarterInfo(now: Date): QuarterInfo {
-  const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit' }).formatToParts(now)
-  const y = +f.find(p => p.type === 'year')!.value, m = +f.find(p => p.type === 'month')!.value
-  const q = Math.floor((m - 1) / 3)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const qStart = `${y}-${pad(q * 3 + 1)}-01`
-  const py = q === 0 ? y - 1 : y, pq = q === 0 ? 3 : q - 1
-  return { qStart, prevQStart: `${py}-${pad(pq * 3 + 1)}-01`, windowName: `${y} Q${q + 1}` }
+  const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now)
+  const get = (t: string) => f.find(p => p.type === t)!.value
+  const here = quarterOf(`${get('year')}-${get('month')}-${get('day')}`)
+  const before = here.q === 1 ? spanOf(here.year - 1, 4) : spanOf(here.year, here.q - 1)
+  return { qStart: here.start, prevQStart: before.start, windowName: `${here.year} Q${here.q}` }
 }
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : '')
 

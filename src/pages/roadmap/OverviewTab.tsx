@@ -14,7 +14,7 @@ function TimeGrid({ q }: { q: Quarter }) {
   for (let m = new Date(q.qStart); m < q.qEnd; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) months.push(new Date(m))
   return <>
     {months.map(m => <span key={m.getTime()} className="gl" style={{ left: xPct(q, m) + '%' }} />)}
-    <span className="nowl" style={{ left: xPct(q, q.today) + '%' }} />
+    {q.today < q.qEnd && <span className="nowl" style={{ left: xPct(q, q.today) + '%' }} />}
   </>
 }
 
@@ -23,7 +23,7 @@ function TimeHead({ q }: { q: Quarter }) {
   for (let m = new Date(q.qStart); m < q.qEnd; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) months.push(new Date(m))
   return <>
     {months.map(m => <span key={m.getTime()} className="rm-mon" style={{ left: xPct(q, m) + '%' }}>{m.toLocaleDateString(undefined, { month: 'long' })}</span>)}
-    <span className="rm-todaytag" style={{ left: xPct(q, q.today) + '%' }}>Today</span>
+    {q.today < q.qEnd && <span className="rm-todaytag" style={{ left: xPct(q, q.today) + '%' }}>Today</span>}
   </>
 }
 
